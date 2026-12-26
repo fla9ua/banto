@@ -35,12 +35,21 @@ Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用�
 </picture>
 </p>
 
-リポジトリ全体では、所要時間と金額の目安、モデルごとの金額とトークン数を確認できます。金額はAPIの標準料金に換算した目安で、請求額ではありません。メインの会話(PM本体)の分は、担当の分と分けて、推定として出します([数え方](#pm本体の分))。
+右の列には、ここまでの金額の目安と所要時間が、担当、PM本体(推定。分けて表示)、合計で出ます。金額はAPIの標準料金に換算した目安で、請求額ではありません([数え方](#pm本体の分))。
 
 <p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/cost-ja-dark.png">
-  <img width="312" alt="担当とPM本体の金額の目安と所要時間、金額の合計、モデルごとの金額とトークン数" src="docs/images/cost-ja-light.png">
+  <img width="312" alt="担当とPM本体の金額の目安と所要時間、合計の金額" src="docs/images/cost-ja-light.png">
+</picture>
+</p>
+
+ヘッダーの「まとめ」を押すと、このリポジトリのこれまでの数字が開きます。完了したIssueとマージしたPRの件数、金額とトークンと時間、Issue 1件あたりの真ん中の値、金額の内訳(会話の読み直し、書き込み、出力、入力)、日ごと(期間が長いと週ごと)の完了数と金額、金額の大きいIssue、モデル別の金額とトークン数です。開いたときに集計します。完了したIssueとマージしたPRの件数は、GitHubの件数をそのまま使います。
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/summary-ja-dark.png">
+  <img width="440" alt="架空のデータでのまとめ。累計、トークンの種類別の金額、日ごとの完了数と金額、金額の大きいIssue" src="docs/images/summary-ja-light.png">
 </picture>
 </p>
 

@@ -71,6 +71,15 @@ const SEARCH_CRITERIA = [
   ['Works with a keyboard and a screen reader', 'キーボードと読み上げで使える'],
 ];
 
+// Work finished on earlier days, for the summary picture only: days ago, English title, Japanese title, thousands of output tokens
+const EARLIER = [
+  [11, 'Choose the app framework', 'アプリの土台を選ぶ', 22], [10, 'Show the list of recipes', 'レシピの一覧を表示する', 35],
+  [10, 'Add a recipe by hand', 'レシピを手で追加する', 58], [8, 'Edit and delete recipes', 'レシピを編集・削除する', 41],
+  [6, 'Add photos to recipes', 'レシピに写真を付ける', 96], [5, 'Scale servings', '人数に合わせて分量を増減する', 27],
+  [4, 'Support dark mode', 'ダークモードに対応する', 19], [2, 'Back up recipes to a file', 'レシピをファイルに書き出す', 49],
+  [1, 'Cooking timer', '調理タイマー', 63],
+];
+
 // issue, comment kind (null is the owner's own), minutes ago, English, Japanese
 const COMMENTS = [
   [3, 'question', 290, 'Should quantities be numbers or text?\n\n1. Numbers with a unit\n2. Text as written\n\nRecommended: 1, so that servings can be scaled.',
@@ -97,9 +106,14 @@ function fakeComments(lang) {
   });
 }
 
-function fakeRun(lang) {
+const earlier = (lang) => EARLIER.map(([days, en, ja, k], i) => ({
+  number: 20 + i, title: lang === 'ja' ? ja : en, url: link(20 + i), state: 'CLOSED', stateReason: 'COMPLETED',
+  closedAt: iso(days * 1440), labels: [], body: '', blockedBy: { nodes: [], totalCount: 0 }, days, k,
+}));
+
+function fakeRun(lang, history = false) {
   const k = lang === 'ja' ? 1 : 0;
-  const issues = ISSUES.map(([number, en, ja, state, blocked, checked]) => ({
+  const current = ISSUES.map(([number, en, ja, state, blocked, checked]) => ({
     number,
     title: [en, ja][k],
     url: link(number),
@@ -110,6 +124,7 @@ function fakeRun(lang) {
     body: Array.from({ length: 5 }, (_, i) => `- [${i < checked ? 'x' : ' '}] ${number === 5 ? SEARCH_CRITERIA[i][k] : i}`).join('\n'),
     blockedBy: { nodes: blocked.map((n) => ({ number: n, state: 'OPEN' })), totalCount: blocked.length },
   }));
+  const issues = history ? [...current, ...earlier(lang)] : current;
   const merged = [2, 3, 4].map((issue, i) => ({
     number: 13 + i, headRefName: BRANCHES[issue], title: PR_TITLES[lang][i], state: 'MERGED', mergedAt: iso(302 - issue * 40), url: link(13 + i),
   }));
@@ -122,12 +137,16 @@ function fakeRun(lang) {
     const a = args.join(' ');
     if (cmd === 'git') {
       if (a.includes('worktree list')) return ['worktree /work/recipes\nbranch refs/heads/main\n', ...worktrees].join('\n');
-      if (a.includes('for-each-ref')) return ['main', ...Object.values(BRANCHES)].join('\n');
+      if (a.includes('for-each-ref')) return ['main', ...Object.values(BRANCHES), ...(history ? issues.filter((i) => i.days).map((i) => `issue-${i.number}-work`) : [])].join('\n');
       if (a.includes(' log ')) return `${iso(3)}\nwip`;
       return ' M a\n';
     }
     if (a.startsWith('issue list')) return JSON.stringify(issues);
     if (a.startsWith('pr list')) return JSON.stringify([open, ...merged]);
+    if (a.startsWith('api graphql')) {
+      const done = issues.filter((i) => i.state === 'CLOSED').length;
+      return JSON.stringify({ data: { search: { issueCount: done }, repository: { pullRequests: { totalCount: done } } } });
+    }
     if (a.startsWith('api user')) return 'cook\n';
     if (a.includes('issues/comments')) return JSON.stringify([fakeComments(lang)]);
     if (a.startsWith('api')) return '4000';
@@ -136,7 +155,7 @@ function fakeRun(lang) {
 }
 
 // Writes subagent records in the shape the dashboard reads.
-async function fakeRecords(dir, lang) {
+async function fakeRecords(dir, lang, history = false) {
   const subagents = join(dir, 'project', 'session', 'subagents');
   await mkdir(subagents, { recursive: true });
   for (const [issue, model, length, ago, ended, k, activity] of AGENTS) {
@@ -163,6 +182,19 @@ async function fakeRecords(dir, lang) {
     });
     await writeFile(join(subagents, `agent-${issue}.jsonl`), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
   }
+  for (const { number, days, k } of history ? earlier(lang) : []) {
+    const rows = [
+      { type: 'user', timestamp: iso(days * 1440 + 30), message: { content: `issue-${number}-work in example/recipes` } },
+      {
+        type: 'assistant', timestamp: iso(days * 1440 + 30 - Math.min(9, k / 8)),
+        message: {
+          id: `old${number}`, model: number % 3 ? 'claude-sonnet-5-6' : 'claude-opus-5-6', stop_reason: 'end_turn', content: [],
+          usage: { input_tokens: k * 90, output_tokens: k * 1000, cache_read_input_tokens: k * 52_000, cache_creation_input_tokens: k * 6000 },
+        },
+      },
+    ];
+    await writeFile(join(subagents, `agent-${number}.jsonl`), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
+  }
   // The main conversation: it launches each agent, and reviews in between.
   const main = AGENTS.flatMap(([issue, , length, ago], i) => {
     const id = `launch-${issue}`;
@@ -187,9 +219,7 @@ async function closeUps(page, url, tag) {
   await page.waitForFunction(() => document.querySelectorAll('#agents li').length >= 2);
   // The exchanges with the owner.
   await page.locator('#decisionsBox').screenshot({ path: `${out}decisions-${tag}.png` });
-  // The usage section on the right: total, time, and cost and tokens per model.
-  await page.click('#totalsMore summary');
-  await page.evaluate(() => document.activeElement.blur());
+  // The usage section on the right: estimated cost and time.
   await page.locator('aside section:has(#totals)').screenshot({ path: `${out}cost-${tag}.png` });
   await page.click('button.card[data-n="5"]');
   await page.waitForFunction((n) => document.querySelectorAll('#history li, #historyRest li').length === n, SEARCH_STEPS.length);
@@ -218,12 +248,28 @@ async function settingsPicture(page, link, path) {
   await page.locator('#settings').screenshot({ path });
 }
 
+// The summary dialog, over a longer history: its numbers, days and most expensive issues.
+async function summary(context, url, tag) {
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.click('#summaryOpen:not([disabled])');
+  await page.waitForSelector('#numbers .tiles');
+  await page.evaluate(() => document.activeElement.blur());
+  const dialog = await page.locator('#summary').boundingBox();
+  const last = await page.locator('#numbers .top').boundingBox();
+  await page.screenshot({ path: `${out}summary-${tag}.png`, clip: { x: dialog.x, y: dialog.y, width: dialog.width, height: last.y + last.height + 16 - dialog.y } });
+}
+
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chromium' });
 for (const lang of ['en', 'ja']) {
   const projectsDir = await mkdtemp(join(tmpdir(), 'banto-demo-'));
   await fakeRecords(projectsDir, lang);
   const { server, link: linkTo } = createDashboard({ repos: ['/work/recipes'], run: fakeRun(lang), projectsDir, home: join(projectsDir, 'home'), localMs: 500, githubMs: 800 });
   const url = `http://127.0.0.1:${await listen(server, port)}/`;
+  const longDir = await mkdtemp(join(tmpdir(), 'banto-demo-'));
+  await fakeRecords(longDir, lang, true);
+  const long = createDashboard({ repos: ['/work/recipes'], run: fakeRun(lang, true), projectsDir: longDir, home: join(longDir, 'home'), saveDir: join(longDir, 'saved'), localMs: 500, githubMs: 800 }).server;
+  const longUrl = `http://127.0.0.1:${await listen(long, port + 1)}/`;
   for (const scheme of ['light', 'dark']) {
     const context = await browser.newContext({
       locale: lang === 'ja' ? 'ja-JP' : 'en-US', colorScheme: scheme, viewport: { width: 1280, height: 920 },
@@ -236,6 +282,7 @@ for (const lang of ['en', 'ja']) {
     });
     await closeUps(await close.newPage(), url, `${lang}-${scheme}`);
     await settingsPicture(await close.newPage(), linkTo(url), `${out}settings-${lang}-${scheme}.png`);
+    await summary(close, longUrl, `${lang}-${scheme}`);
     await close.close();
     // Without this the notification button reads "blocked".
     await context.grantPermissions(['notifications'], { origin: new URL(url).origin });
@@ -255,8 +302,10 @@ for (const lang of ['en', 'ja']) {
     }
     await context.close();
   }
-  server.closeAllConnections();
-  server.close();
-  await rm(projectsDir, { recursive: true, force: true });
+  for (const s of [server, long]) {
+    s.closeAllConnections();
+    s.close();
+  }
+  for (const dir of [projectsDir, longDir]) await rm(dir, { recursive: true, force: true });
 }
 await browser.close();

@@ -16,6 +16,7 @@ import { change, homeOf, openSettings, viewOf } from '../settings.mjs';
 import { runGh, SIGNED_OUT } from '../gh.mjs';
 import { createAccess, loadKey, ticketFor } from './access.mjs';
 import { createMainReader, mainUsageOf } from './pm.mjs';
+import { buildTotals, countsArgs, isDone, parseCounts } from './totals.mjs';
 import { addUsage, agentKey, createUsageStore, REPO_ID } from './usage.mjs';
 
 // The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
@@ -44,6 +45,9 @@ const PORT_TRIES = 50;
 const VIEW_MS = 5 * 60_000; // how long the repository's address and visibility are trusted
 const IMPORT_MS = 5 * 60_000; // how often records are saved while no page is open
 const LAST_SAVE_MS = 5000; // how long stopping may spend reading records once more
+const COUNTS_MS = 60_000; // how long GitHub's counts for the summary are used again
+const ISSUE_LIMIT = 200;
+const CLOSED_LIMIT = 1000; // closed issues asked for, to count days, when the list has too few
 const MAIN_WAIT_MS = 200; // the screen does not wait longer than this for main conversations
 
 // ---------- Judgements (pure functions) ----------
@@ -222,8 +226,8 @@ const US_FACTOR = 1.1; // inference_geo "us", on Claude 4.6 and later
 const NO_US_PRICE = ['claude-opus-4-5', 'claude-haiku-4-5'];
 const SEARCH_USD = 10 / 1000; // per web search request
 
-// Cost of one response in USD, or null when the price is not known.
-export function costOf({ model, input, output, cacheRead, cacheWrite, cacheWrite1h = 0, fast, us, searches = 0 }) {
+// The prices that apply to one response, or null when they are not known.
+function ratesOf({ model, input, cacheRead, cacheWrite, fast, us }) {
   const id = String(model).replace(/\[[^\]]*\]$/, '').replace(/-\d{8}$/, '');
   if (!Object.hasOwn(PRICES, id)) return null;
   const long = LONG_PRICES[id] && input + cacheRead + cacheWrite > LONG_PROMPT;
@@ -234,9 +238,29 @@ export function costOf({ model, input, output, cacheRead, cacheWrite, cacheWrite
     [inPrice, write5m, write1h, read] = [inPrice, write5m, write1h, read].map((p) => p * factor);
     outPrice = FAST_PRICES[id][1];
   }
+  return { inPrice, write5m, write1h, read, outPrice, factor: us && !NO_US_PRICE.includes(id) ? US_FACTOR : 1 };
+}
+
+// The same cost by kind of token. It adds up to costOf().
+export function costPartsOf(response) {
+  const rates = ratesOf(response);
+  if (!rates) return null;
+  const { input, output, cacheRead, cacheWrite, cacheWrite1h = 0, searches = 0 } = response;
   const oneHour = Math.min(cacheWrite1h, cacheWrite);
-  const tokens = input * inPrice + (cacheWrite - oneHour) * write5m + oneHour * write1h + cacheRead * read + output * outPrice;
-  return (tokens / 1e6) * (us && !NO_US_PRICE.includes(id) ? US_FACTOR : 1) + searches * SEARCH_USD;
+  const usd = (tokens) => (tokens / 1e6) * rates.factor;
+  return {
+    cacheRead: usd(cacheRead * rates.read),
+    cacheWrite: usd((cacheWrite - oneHour) * rates.write5m + oneHour * rates.write1h),
+    output: usd(output * rates.outPrice),
+    input: usd(input * rates.inPrice),
+    search: searches * SEARCH_USD,
+  };
+}
+
+// Cost of one response in USD, or null when the price is not known.
+export function costOf(response) {
+  const parts = costPartsOf(response);
+  return parts && Object.values(parts).reduce((sum, part) => sum + part, 0);
 }
 
 const tokensOf = (r) => r.input + r.output + r.cacheRead + r.cacheWrite;
@@ -368,6 +392,16 @@ export function recordsOf(comments, issues = [], prs = [], olderMark = null) {
   });
 }
 
+// The agents of the issues shown, and the main conversations' share apart from theirs.
+function shares(issues, agents, main) {
+  // A full list may have left older issues out, so then every agent of this repository counts.
+  const listed = new Set(issues.filter((i) => !i.labels?.some((l) => l.name === 'roadmap')).map((i) => i.number));
+  const tied = issues.length >= ISSUE_LIMIT ? agents : agents.filter((a) => listed.has(a.issue));
+  // What an agent already counts is not the product manager's.
+  const byAgents = new Set(tied.flatMap((a) => [...(a.usage?.keys() ?? [])]));
+  return { tied, pm: main.map((c) => ({ spans: c.spans, usage: new Map([...c.usage].filter(([id]) => !byAgents.has(id))) })) };
+}
+
 export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, main = [], mainReading = false, now = Date.now() }) {
   const isRoadmap = (i) => i.labels?.some((l) => l.name === 'roadmap');
   const roadmap = issues.find((i) => isRoadmap(i) && i.state === 'OPEN') ?? issues.find(isRoadmap);
@@ -426,9 +460,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
   ];
 
   const counted = items.filter((i) => i.status !== 'dropped');
-  const tied = agentList.filter((a) => items.some((i) => i.n === a.issue));
-  // What an agent already counts is not the product manager's.
-  const byAgents = new Set(tied.flatMap((a) => [...(a.usage?.keys() ?? [])]));
+  const { tied, pm } = shares(issues, agentList, main);
   const activity = recentActivity(issues, prs);
 
   return {
@@ -441,7 +473,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     pricesChecked: PRICES_CHECKED,
     totals: usageOf(tied),
     // The main conversation's share: an estimate, and apart from the agents' numbers.
-    pm: usageOf(main.map((c) => ({ spans: c.spans, usage: new Map([...c.usage].filter(([id]) => !byAgents.has(id))) }))),
+    pm: usageOf(pm),
     pmReading: mainReading,
     activity,
     decisions: recordsOf(comments, issues, prs, olderMark),
@@ -767,7 +799,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
           .catch((e) => { if (SIGNED_OUT.includes(e.kind) || e.kind === 'gh-refresh') throw e; });
         throw Object.assign(new Error('GraphQL rate limit exhausted'), { kind: 'rate' });
       }
-      const issues = JSON.parse(await run('gh', ['issue', 'list', '--state', 'all', '--limit', '200', '--json', ISSUE_FIELDS], repo));
+      const issues = JSON.parse(await run('gh', ['issue', 'list', '--state', 'all', '--limit', String(ISSUE_LIMIT), '--json', ISSUE_FIELDS], repo));
       const prs = JSON.parse(await run('gh', ['pr', 'list', '--state', 'all', '--limit', '50', '--json', PR_FIELDS], repo));
       Object.assign(github, { issues, prs, at: Date.now() });
       await refreshComments();
@@ -851,6 +883,40 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     return { total: all.length, entries: all.slice(0, HISTORY_SHOWN), saved: local.agents.some((a) => a.issue === n && a.saved) };
   }
 
+  // GitHub is asked only when the summary is opened, and what it said is used again for a while.
+  let counted = null; // { at, promise }
+  async function fetchCounts() {
+    if (!github.name) return { counts: null };
+    const counts = await run('gh', countsArgs(github.name), repo).then(parseCounts).catch(() => null);
+    const listed = github.issues.filter(isDone).length;
+    // Days are counted from the list; when it is short of the total, ask for the closed issues alone.
+    const closed = counts && counts.done > listed
+      ? await run('gh', ['issue', 'list', '--state', 'closed', '--search', 'sort:updated-desc', '--limit', String(CLOSED_LIMIT), '--json', 'number,state,stateReason,labels,closedAt'], repo)
+        .then(JSON.parse).catch(() => undefined)
+      : undefined;
+    return { counts, closed };
+  }
+
+  async function totals(timeZone) {
+    if (!counted || Date.now() - counted.at > COUNTS_MS) {
+      const asked = counted = { at: Date.now(), promise: fetchCounts() };
+      // A failure is asked again next time.
+      asked.promise.then(({ counts }) => { if (!counts && counted === asked) counted = null; });
+    }
+    const { counts, closed } = await counted.promise;
+    // What a setting has just turned off is left out at once, before the next local read.
+    const [countingMain, kept] = [countsMain(github.id), saving()];
+    const { tied, pm } = shares(github.issues, local.agents.filter((a) => kept || !a.saved), countingMain ? main : []);
+    return {
+      ...buildTotals({ issues: github.issues.filter((i) => !i.labels?.some((l) => l.name === 'roadmap')), prs: github.prs, closed, agents: tied, pm, counts, timeZone }, { usageOf, costOf, costPartsOf }),
+      pmReading: mainReading && countingMain,
+      countingMain,
+      pricesChecked: PRICES_CHECKED,
+      saving: kept,
+      records: local.records,
+    };
+  }
+
   const snapshot = () => ({
     repo: name(),
     github: github.name ? { name: github.name, url: github.url, public: github.public } : null,
@@ -868,7 +934,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   // While signed out, keep looking often, so that the page comes back soon after signing in.
   const githubDelay = () => (!SIGNED_OUT.includes(github.error?.kind) && github.remaining !== null && github.remaining < 500 ? 120_000 : 15_000);
 
-  return { refreshGithub, refreshLocal, snapshot, history, name, githubDelay, githubAt: () => github.at, identify, identity: () => (github.id ? { id: github.id, name: github.name } : null) };
+  return { refreshGithub, refreshLocal, snapshot, totals, history, name, githubDelay, githubAt: () => github.at, identify, identity: () => (github.id ? { id: github.id, name: github.name } : null) };
 }
 
 // ---------- Serving ----------
@@ -1017,7 +1083,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       const pageKey = redeemed(body.ticket, req.socket.localPort);
       return pageKey ? json(200, { key: pageKey }) : json(403, { error: 'locked' });
     }
-    if (!['/events', '/history', '/settings'].includes(path)) return reply(404, 'text/plain', 'not found');
+    if (!['/events', '/history', '/settings', '/totals'].includes(path)) return reply(404, 'text/plain', 'not found');
     const params = new URLSearchParams(query);
     const id = params.get('repo') ?? '0';
     const target = /^\d+$/.test(id) ? targets[Number(id)] : undefined;
@@ -1040,6 +1106,8 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       return json(200, view(true));
     }
     if (path === '/history') return reply(200, 'application/json', JSON.stringify(target.collector.history(Number(params.get('n')))));
+
+    if (path === '/totals') return reply(200, 'application/json', JSON.stringify(await target.collector.totals(params.get('tz'))));
 
     res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' });
     res.write('retry: 2000\n\n');
@@ -1204,7 +1272,7 @@ export async function findRunning(port, ids, version, places) {
 
 // Identifies the code on disk, so that an updated plugin does not defer to the old server.
 export const codeVersion = () => createHash('sha256')
-  .update(['server.mjs', 'usage.mjs', 'pm.mjs', 'access.mjs', 'index.html', '../comments.mjs', '../settings.mjs', '../files.mjs', '../gh.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
+  .update(['server.mjs', 'usage.mjs', 'pm.mjs', 'totals.mjs', 'access.mjs', 'index.html', '../comments.mjs', '../settings.mjs', '../files.mjs', '../gh.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
   .digest('hex').slice(0, 16);
 
 // Terminal columns of a label; CJK characters take two.
