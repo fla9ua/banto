@@ -98,7 +98,7 @@ These are instructions to a model, not a technical barrier. What Claude can actu
 
 ## Answer on GitHub
 
-When Claude needs a decision, it asks in a comment on the issue, with numbered choices and its recommendation. Answer with a new comment, even just `1`. Claude replies with what it understood, what it decided and what it does next, then carries on. The dashboard lists these exchanges under "Decisions" and on each issue.
+When Claude needs a decision, it asks in a comment on the issue, with numbered choices and its recommendation. Answer with a new comment, even just `1`. Claude replies with what it understood, what it decided and what it does next, then carries on. You can also comment without being asked, on any open issue or pull request. The dashboard lists these exchanges under "Decisions" and on each issue.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/decisions-en-dark.png">

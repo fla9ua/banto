@@ -10,7 +10,7 @@ import util from 'node:util';
 // Anchored at the start, so that a quoted mark does not count.
 const MARK = /^\uFEFF?\s*<!--\s*banto:([a-z]+)(?:\s+re=([\w,]+))?\s*-->/;
 const KINDS = ['question', 'decision', 'note'];
-const LOOKBACK_MS = 30 * 86_400_000; // how far back a first look goes
+const LOOKBACK_MS = 90 * 86_400_000; // how far back a first look goes
 const BODY_CHARS = 4000;
 const BACKOFF_MAX_MS = 300_000;
 const LOW_QUOTA = 500;
@@ -58,8 +58,9 @@ export function threadsOf(comments) {
 const answered = (comment, thread) => thread.some((d) => d.kind === 'decision' && d.re.includes(comment.id) && d.at >= comment.updated);
 
 // What the watcher reports: the owner's comments still to answer, and what others said.
-// A comment counts if Banto had written in its thread before, or if it is newer than cutoff.
-export function pendingOf(comments, cutoff) {
+// The owner's counts on any open issue or pull request, asked or not. On a closed one, and for others,
+// only after Banto had written in the thread, or if it is newer than cutoff.
+export function pendingOf(comments, cutoff, open = new Set()) {
   const owner = [];
   const others = [];
   for (const thread of threadsOf(comments).values()) {
@@ -67,15 +68,16 @@ export function pendingOf(comments, cutoff) {
     const last = thread.findLastIndex((c) => c.author === 'banto');
     thread.forEach((c, i) => {
       const fresh = c.updated > cutoff;
-      if (c.author === 'owner' && (fresh || (first >= 0 && i > first)) && !answered(c, thread)) owner.push(c);
+      if (c.author === 'owner' && (fresh || open.has(c.n) || (first >= 0 && i > first)) && !answered(c, thread)) owner.push(c);
       if (c.author === 'other' && (fresh || (last >= 0 && i > last))) others.push(c);
     });
   }
   return { owner, others };
 }
 
-// Questions, the owner's answers, and what was decided. state: asked, answered (not yet replied to) or replied.
-export function decisionsOf(comments) {
+// Questions, the owner's answers and other comments, and what was decided.
+// state: asked, answered (not yet replied to) or replied. open holds the numbers of open threads.
+export function decisionsOf(comments, open = new Set()) {
   const all = [];
   for (const [n, thread] of threadsOf(comments)) {
     const records = [];
@@ -88,7 +90,7 @@ export function decisionsOf(comments) {
     for (const c of thread) {
       if (c.author === 'banto') spoken = true;
       if (c.kind === 'question') current = start(c);
-      else if (c.author === 'owner' && spoken) {
+      else if (c.author === 'owner' && (spoken || open.has(n) || thread.some((d) => d.kind === 'decision' && d.re.includes(c.id)))) {
         if (!current || current.reply) current = start();
         current.answers.push(c);
       } else if (c.kind === 'decision') {
@@ -172,6 +174,12 @@ export async function fetchComments(run, { repo, since }) {
   return Array.isArray(pages) ? pages.flat() : [];
 }
 
+// The numbers of the open issues and pull requests.
+export async function fetchOpen(run, { repo }) {
+  const out = await run(['api', `${base(repo)}/issues?state=open&per_page=100`, '--paginate', '--slurp']);
+  return new Set(JSON.parse(out).flat().map((i) => i.number));
+}
+
 export const loginOf = async (run) => (await run(['api', 'user', '--jq', '.login'])).trim();
 
 // ---------- Waiting ----------
@@ -209,7 +217,10 @@ export async function watch({
       }
       if (failures) log('GitHub can be reached again.');
       failures = 0;
-      const { owner: mine, others } = pendingOf([...known.values()], cutoff);
+      const list = [...known.values()];
+      // Which threads are open is asked only when a comment's fate depends on it.
+      const unsure = pendingOf(list, cutoff, new Set(list.map((c) => c.n))).owner.length > pendingOf(list, cutoff).owner.length;
+      const { owner: mine, others } = pendingOf(list, cutoff, unsure ? await fetchOpen(run, { repo }) : undefined);
       const news = mine.filter((c) => !reported.has(keyOf(c)));
       result = {
         owner: news,

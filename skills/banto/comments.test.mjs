@@ -61,6 +61,8 @@ test('an owner comment waits until a later decision names it', () => {
   // Edited after the reply: it waits again.
   replied[2] = raw(3, 4, 'me', 'changed my mind', -40, -5);
   assert.deepEqual(ids(pendingOf(parse(replied), cutoff).owner), [3]);
+  // On an open thread it counts whether Banto ever wrote there or not.
+  assert.deepEqual(ids(pendingOf(parse(replied), cutoff, new Set([4, 7])).owner), [1, 3, 5]);
   // Anything newer than the cutoff counts, in any thread.
   assert.deepEqual(ids(pendingOf(parse([...list, raw(8, 7, 'me', 'new', 5)]), cutoff).owner), [3, 8]);
 });
@@ -81,15 +83,20 @@ test('questions, answers and replies become records', () => {
   // Only the latest unanswered question of an issue is kept.
   assert.deepEqual(of([q, banto(5, 4, 'question', 5)]), [[4, 'asked', 5, [], null]]);
   assert.deepEqual(of([banto(6, 4, 'note', 0), raw(7, 8, 'me', 'hello', 0)]), []);
+  // Nobody asked: it shows while its thread is open, and stays once replied to.
+  const unasked = raw(7, 8, 'me', 'hello', 0);
+  assert.deepEqual(decisionsOf(parse([unasked]), new Set([8])).map((r) => [r.state, r.question, ids(r.answers)]), [['answered', null, [7]]]);
+  assert.deepEqual(of([unasked, banto(9, 8, 'decision', 1, ['7'])]), [[8, 'replied', null, [7], 9]]);
 });
 
 // A clock that only moves when the watcher sleeps, and a gh that answers from what has been posted by then.
 function world(steps = {}, comments = []) {
-  const w = { time: START, naps: [], asked: [], down: new Set(), quota: '4000', log: [] };
+  const w = { time: START, naps: [], asked: [], down: new Set(), quota: '4000', log: [], open: [] };
   let round = 0;
   w.run = async (args) => {
     if (args[1] === 'user') return 'me\n';
     if (args[1] === 'rate_limit') return w.quota;
+    if (args[1].includes('state=open')) return JSON.stringify([w.open.map((number) => ({ number }))]);
     w.asked.push(args[1]);
     if (w.down.has(round)) throw new Error('connect: network is unreachable');
     return JSON.stringify([comments]);
@@ -131,6 +138,13 @@ test('watching: an answer left before the start comes first, once, and again whe
   const w = world({ 1: (c) => (c[1] = raw(2, 4, 'me', '3', -30, 1)) }, comments);
   const edited = await watch({ ...w.options, since: first.since, seen: first.seen });
   assert.deepEqual([edited.reason, edited.owner[0].body], ['comments', '3']);
+});
+
+test('watching: a comment nobody asked for, left on an open issue before the start, is reported', async () => {
+  const w = world({}, [raw(1, 8, 'me', 'the button is broken', -600), raw(2, 9, 'me', 'thanks', -600)]);
+  w.open = [8];
+  const result = await watch(w.options);
+  assert.deepEqual([result.reason, ids(result.owner)], ['comments', [1]]);
 });
 
 test('watching: a lost connection is waited out, with longer and longer pauses', async () => {

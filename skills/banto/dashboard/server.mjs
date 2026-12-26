@@ -343,7 +343,8 @@ export function recordsOf(comments, issues = [], prs = []) {
     text: c.body.length > COMMENT_CHARS ? `${c.body.slice(0, COMMENT_CHARS - 1)}…` : c.body,
     url: c.url, at: c.at, id: c.id,
   };
-  return decisionsOf(comments).slice(0, DECISIONS_KEPT).map((r) => {
+  const open = new Set([...issues, ...prs].filter((i) => i.state === 'OPEN').map((i) => i.number));
+  return decisionsOf(comments, open).slice(0, DECISIONS_KEPT).map((r) => {
     const n = issueOf.get(r.n) || r.n;
     return {
       n,
