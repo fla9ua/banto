@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import {
-  addRow, buildState, ciState, countChecks, createAgentReader, createDashboard, describeTool, newRecord, nextSteps, totalSpan, usageOf,
+  addRow, buildState, ciState, countChecks, createAgentReader, criteriaOf, kindOfTool, plainText, recentActivity, createDashboard, describeTool, newRecord, nextSteps, totalSpan, usageOf,
   issueOfBranch, listen, matchIssue, parseWorktrees, promptOf, statusOf, summarizeTail,
   codeVersion, costOf, createCollector, findRunning, MESSAGES as TERMINAL, openCommand, PRODUCT, PRODUCT_URL, projectsDirOf, terminalLanguage,
 } from './server.mjs';
@@ -59,7 +59,7 @@ test('assembling the whole state', () => {
       issue(1, { labels: [{ name: 'roadmap' }] }),
       issue(2, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: '2026-01-01T00:00:00Z' }),
       issue(3, { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: '2026-01-01T00:00:00Z' }),
-      issue(4, { blockedBy: blocked(2, 3), body: '- [ ] private body text' }),
+      issue(4, { blockedBy: blocked(2, 3), body: '- [ ] listed criterion\n\nprivate body text' }),
       issue(5, { blockedBy: blocked(4) }),
       issue(6),
     ],
@@ -71,6 +71,7 @@ test('assembling the whole state', () => {
   assert.deepEqual(state.issues[3].waitingOn, [4]);
   assert.deepEqual(state.activity.map((a) => a.kind), ['opened', 'done']);
   assert.ok(!JSON.stringify(state).includes('private body text'));
+  assert.deepEqual(state.issues[2].criteria, [{ done: false, text: 'listed criterion' }]);
 });
 
 test('agents are matched to this repository only', () => {
@@ -145,7 +146,7 @@ test('serving: rejects other hosts, GET only, sends no bodies or conversations, 
     calls++;
     const a = args.join(' ');
     if (cmd === 'git') return a.startsWith('worktree') ? 'worktree /nowhere\nbranch refs/heads/main\n' : 'issue-4-map\nmain\n';
-    if (a.startsWith('issue list')) return JSON.stringify([issue(4, { body: '- [ ] BODY-SECRET' })]);
+    if (a.startsWith('issue list')) return JSON.stringify([issue(4, { body: '- [ ] listed\n\nBODY-SECRET' })]);
     if (a.startsWith('pr list')) return '[]';
     return a.startsWith('api') ? '4000' : view('me/fake');
   };
@@ -195,6 +196,37 @@ test('task lists inside code blocks and comments are not counted', () => {
   ].join('\r\n');
   assert.deepEqual(countChecks(body), { done: 2, total: 4 });
   assert.deepEqual(countChecks(null), { done: 0, total: 0 });
+});
+
+test('criteria are listed by the same rules as they are counted, as plain text, within limits', () => {
+  const body = ['- [x] Use `a_b * c` and **bold** *words*', '- [ ] See [the guide](https://example.invalid/(x)) <b>now</b>', '```', '- [ ] example', '```',
+    '<!--', '- [ ] template', '-->', '- [ ] keep snake_case_name and 2 * 3 * 4'].join('\n');
+  assert.deepEqual(criteriaOf(body), [
+    { done: true, text: 'Use a_b * c and bold words' },
+    { done: false, text: 'See the guide now' },
+    { done: false, text: 'keep snake_case_name and 2 * 3 * 4' },
+  ]);
+  assert.equal(countChecks(body).total, 3);
+  assert.equal(plainText('<img src=x onerror=alert(1)> ![alt](u) <https://example.invalid>'), 'alt https://example.invalid');
+  const many = criteriaOf(Array.from({ length: 40 }, () => `- [ ] ${'y'.repeat(1000)}`).join('\n'));
+  assert.equal(many.length, 30);
+  assert.equal(many[0].text.length, 200);
+});
+
+test('history entries carry a kind decided by the tool name', () => {
+  assert.deepEqual(['Read', 'Write', 'Bash', 'WebFetch', 'Agent'].map(kindOfTool), ['read', 'edit', 'command', 'search', 'other']);
+  const acc = addRow(newRecord(), { type: 'assistant', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'a.ts' } }] } });
+  assert.equal(acc.history[0].kind, 'edit');
+});
+
+test('recent activity joins an issue closing with the merge of its pull request', () => {
+  const closed = (number, closedAt) => issue(number, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt });
+  const merged = (number, headRefName, mergedAt) => ({ number, title: 'pr', state: 'MERGED', headRefName, mergedAt, url: 'u' });
+  const list = recentActivity(
+    [closed(1, '2026-01-01T10:00:05Z'), closed(2, '2026-01-01T08:00:00Z')],
+    [merged(8, 'issue-1-x', '2026-01-01T10:00:00Z'), merged(9, 'issue-2-y', '2026-01-01T09:00:00Z')],
+  );
+  assert.deepEqual(list.map((a) => [a.kind, a.n, a.pr]), [['done', 1, 8], ['merged', 9, undefined], ['done', 2, undefined]]);
 });
 
 test('what happens next', () => {
@@ -583,6 +615,7 @@ const privateState = () => ({
       n: 2, status: 'working', blockedBy: [1], labels: ['LABEL-SECRET'],
       title: 'Fix /Users/someone/app/a.ts, C:\\Users\\someone\\b.ts and ~/notes for someone@example.com on issue-2-login (wt-SECRET, feature/SECRET)',
       worktree: { path: 'wt-SECRET', branch: 'feature/SECRET', subject: 'SUBJECT-SECRET' },
+      criteria: [{ done: false, text: 'CRITERION-SECRET' }],
       agents: [{ activity: 'HISTORY-SECRET' }], pr: { head: 'HEAD-SECRET' },
     },
     { n: 3, status: 'dropped', title: 'DROPPED-SECRET', blockedBy: [2] },

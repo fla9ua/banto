@@ -23,6 +23,10 @@ const LINE_LIMIT = 32 * 1024 * 1024;
 const RECORD_CHARS = 256 * 1024;
 const HISTORY_PER_AGENT = 200;
 const HISTORY_SHOWN = 100;
+const CRITERIA_SHOWN = 30;
+const CRITERION_CHARS = 200;
+const ACTIVITY_KEPT = 20;
+const TOGETHER_MS = 10 * 60_000; // a merge and its issue closing this close together are one event
 const ISSUE_BRANCH = /^issue-(\d+)(?:-|$)/;
 const PROBE_MS = 1000;
 const PORT_TRIES = 50;
@@ -32,10 +36,9 @@ const VIEW_MS = 5 * 60_000; // how long the repository's address and visibility 
 
 export const issueOfBranch = (branch) => Number(ISSUE_BRANCH.exec(branch ?? '')?.[1]) || null;
 
-// Counts only what GitHub renders as a task list (not code blocks or HTML comments).
-export function countChecks(body = '') {
-  let done = 0;
-  let total = 0;
+// Items of what GitHub renders as a task list (not those in code blocks or HTML comments).
+function taskItems(body) {
+  const items = [];
   let fence = null;
   let inList = false;
   for (const line of String(body ?? '').replace(/<!--[\s\S]*?(-->|$)/g, '').split(/\r?\n/)) {
@@ -55,13 +58,36 @@ export function countChecks(body = '') {
     const item = /^\s*(?:[-*+]|\d+[.)])\s+(\[[ xX]\](?=\s|$))?/.exec(line);
     if (item) inList = true;
     else if (indent === 0) inList = false;
-    if (item?.[1]) {
-      total++;
-      if (item[1] !== '[ ]') done++;
-    }
+    if (item?.[1]) items.push({ done: item[1] !== '[ ]', text: line.slice(item[0].length) });
   }
-  return { done, total };
+  return items;
 }
+
+export function countChecks(body = '') {
+  const items = taskItems(body);
+  return { done: items.filter((i) => i.done).length, total: items.length };
+}
+
+// Markdown marks are dropped so that the page can show an item as plain text. It is never read as HTML.
+// What is inside backticks stays as written.
+export function plainText(markdown) {
+  const code = [];
+  return String(markdown).slice(0, 4 * CRITERION_CHARS)
+    .replaceAll('\u0000', '')
+    .replace(/(`+)(.+?)\1/g, (_, ticks, inner) => `\u0000${code.push(inner.trim()) - 1}\u0000`)
+    .replace(/!?\[([^\]]*)\]\([^()\s]*(?:\([^()\s]*\))?[^()]*\)/g, '$1')
+    .replace(/<((?:https?|mailto):[^>\s]+)>/g, '$1')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, '$2')
+    .replace(/(?<![\w*\\])\*(?=[^\s*])([^*]+?)(?<=[^\s\\])\*(?![\w*])/g, '$1')
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => code[i])
+    .replace(/\s+/g, ' ').trim();
+}
+
+// The acceptance criteria as the detail pane lists them. For that pane only: sharing never takes them.
+export const criteriaOf = (body) => taskItems(body).slice(0, CRITERIA_SHOWN)
+  .map(({ done, text }) => ({ done, text: clip(plainText(text), CRITERION_CHARS) }));
 
 export function ciState(rollup) {
   if (!rollup?.length) return 'none';
@@ -274,6 +300,24 @@ export function nextSteps(items) {
   return lines.slice(0, 3);
 }
 
+// Newest first. An issue closing and its pull request (found by the branch name) merging are one entry.
+export function recentActivity(issues, prs) {
+  const done = issues.filter((i) => i.state === 'CLOSED' && i.closedAt && !['NOT_PLANNED', 'DUPLICATE'].includes(i.stateReason))
+    .map((i) => ({ kind: 'done', n: i.number, title: i.title, url: i.url, at: i.closedAt }));
+  const rest = [];
+  for (const p of prs) {
+    if (p.mergedAt) {
+      const n = issueOfBranch(p.headRefName);
+      const same = done.find((d) => d.n === n && !d.pr && Math.abs(Date.parse(d.at) - Date.parse(p.mergedAt)) <= TOGETHER_MS);
+      if (same) same.pr = p.number;
+      else rest.push({ kind: 'merged', n: p.number, title: p.title, url: p.url, at: p.mergedAt });
+    } else if (p.state === 'OPEN' && p.createdAt) {
+      rest.push({ kind: 'opened', n: p.number, title: p.title, url: p.url, at: p.createdAt });
+    }
+  }
+  return [...done, ...rest].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, ACTIVITY_KEPT);
+}
+
 export function buildState({ issues = [], prs = [], worktrees = [], agents = [], now = Date.now() }) {
   const isRoadmap = (i) => i.labels?.some((l) => l.name === 'roadmap');
   const roadmap = issues.find((i) => isRoadmap(i) && i.state === 'OPEN') ?? issues.find(isRoadmap);
@@ -303,6 +347,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
       url: i.url,
       labels,
       checks: countChecks(i.body),
+      criteria: criteriaOf(i.body),
       blockedBy: blockers.map((b) => b.number),
       waitingOn: i.state === 'OPEN' ? waitingOn : [],
       unlisted,
@@ -331,12 +376,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
   ];
 
   const counted = items.filter((i) => i.status !== 'dropped');
-  const activity = [
-    ...prs.filter((p) => p.mergedAt).map((p) => ({ kind: 'merged', n: p.number, title: p.title, url: p.url, at: p.mergedAt })),
-    ...prs.filter((p) => p.state === 'OPEN' && p.createdAt).map((p) => ({ kind: 'opened', n: p.number, title: p.title, url: p.url, at: p.createdAt })),
-    ...issues.filter((i) => i.state === 'CLOSED' && i.closedAt && !['NOT_PLANNED', 'DUPLICATE'].includes(i.stateReason))
-      .map((i) => ({ kind: 'done', n: i.number, title: i.title, url: i.url, at: i.closedAt })),
-  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 10);
+  const activity = recentActivity(issues, prs);
 
   return {
     roadmap: roadmap ? { n: roadmap.number, title: roadmap.title, url: roadmap.url } : null,
@@ -379,6 +419,15 @@ export function describeTool({ name, input } = {}) {
   if (name === 'Bash') return typeof input?.description === 'string' && input.description ? clip(input.description) : 'Bash';
   const file = input?.file_path ?? input?.notebook_path;
   return clip(typeof file === 'string' ? `${name} ${file.split(/[\\/]/).pop()}` : name);
+}
+
+// A rough kind of a tool call, from the tool's name alone; the page picks an icon by it.
+export function kindOfTool(name) {
+  if (name === 'Bash') return 'command';
+  if (['Read', 'NotebookRead'].includes(name)) return 'read';
+  if (['Edit', 'MultiEdit', 'Write', 'NotebookEdit'].includes(name)) return 'edit';
+  if (['Grep', 'Glob', 'LS', 'ToolSearch', 'WebSearch', 'WebFetch'].includes(name)) return 'search';
+  return 'other';
 }
 
 // What is accumulated for one agent as its record grows.
@@ -427,7 +476,7 @@ export function addRow(acc, row) {
     if (!text) continue;
     acc.activity = text;
     if (call.name === 'SubagentHandback') acc.handback = true;
-    if (Number.isFinite(at)) acc.history.push({ at, text });
+    if (Number.isFinite(at)) acc.history.push({ at, text, kind: kindOfTool(call.name) });
   }
   if (acc.history.length > HISTORY_PER_AGENT) acc.history.splice(0, acc.history.length - HISTORY_PER_AGENT);
   const u = m.usage;
@@ -669,7 +718,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   // An agent's history: times and tool call descriptions only.
   function history(n) {
     const all = local.agents.filter((a) => a.issue === n)
-      .flatMap((a) => (a.history ?? []).map(({ at, text }) => ({ at, text, model: a.model })))
+      .flatMap((a) => (a.history ?? []).map(({ at, text, kind }) => ({ at, text, kind, model: a.model })))
       .sort((a, b) => b.at - a.at);
     return { total: all.length, entries: all.slice(0, HISTORY_SHOWN) };
   }
