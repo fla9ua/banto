@@ -50,8 +50,11 @@ h1 a:hover { text-decoration: underline; }
 footer { border-top: 1px solid var(--line); background: var(--surface); padding: 3px 20px; font-size: 12px; text-align: right; }
 footer a { color: var(--muted); }
 a.btn { color: inherit; text-decoration: none; }
-.meta { margin-left: auto; text-align: right; font-size: 12px; }
-.meta p { margin: 0; display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.meta { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; font-size: 12px; }
+.meta > div { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: 100%; }
+.meta .states { gap: 4px 12px; }
+.tools .btn, .tools select { min-height: 30px; }
+.tools label { position: relative; display: inline-flex; gap: 6px; align-items: center; }
 
 .banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 20px; border-bottom: 2px solid var(--fail); background: var(--surface); color: var(--fail); font-weight: 600; overflow-wrap: anywhere; }
 .banner .icon { margin-top: 3px; }
@@ -168,8 +171,10 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   body { display: block; height: auto; }
   header { padding: 10px 14px; gap: 8px; }
   .progress { flex-basis: 100%; }
-  .meta { margin: 0; text-align: left; }
-  .meta p { justify-content: flex-start; }
+  .meta { flex-basis: 100%; margin: 0; align-items: flex-start; }
+  .meta > div { justify-content: flex-start; }
+  /* The choice shows its own language; the label stays for screen readers. */
+  .tools label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .banner { padding-inline: 14px; }
   main { display: block; }
   #graphPane { overflow: visible; padding: 12px 14px; }
@@ -200,11 +205,16 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   </div>
   <ul id="counts" data-i18n-label="counts"></ul>
   <div class="meta muted">
-    <p><button type="button" class="btn" id="shareOpen" aria-haspopup="dialog" disabled></button> <span id="conn" role="status"></span></p>
-    <p><button type="button" class="btn" id="notify" hidden></button></p>
-    <p class="num"><span data-i18n="updated"></span> <span id="updated">-</span></p>
-    <p class="num"><span data-i18n="checked"></span> <span id="checked">-</span></p>
-    <p><label><span data-i18n="language"></span> <select id="lang"></select></label></p>
+    <div class="tools">
+      <button type="button" class="btn" id="shareOpen" aria-haspopup="dialog" disabled></button>
+      <button type="button" class="btn" id="notify" hidden></button>
+      <label><span data-i18n="language"></span> <select id="lang"></select></label>
+    </div>
+    <div class="states">
+      <span id="conn" role="status"></span>
+      <span class="num"><span data-i18n="updated"></span> <span id="updated">-</span></span>
+      <span class="num"><span data-i18n="checked"></span> <span id="checked">-</span></span>
+    </div>
   </div>
 </header>
 <div class="banner" id="error" role="alert" hidden></div>
