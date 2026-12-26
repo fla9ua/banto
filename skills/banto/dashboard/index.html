@@ -199,7 +199,19 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 .reply { margin-top: 8px; overflow-wrap: anywhere; }
 .reply textarea { display: block; width: 100%; padding: 6px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; resize: vertical; }
 .choices { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 6px; }
-.choices .btn { max-width: 100%; min-height: 30px; text-align: left; }
+.choices .btn { display: block; width: 100%; min-height: 30px; text-align: left; }
+.choices .btn b, .choices .btn span { display: block; }
+.choices .btn span { color: var(--muted); }
+.choices .btn .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--owner); border-radius: 4px; color: var(--owner); font-size: 11px; font-weight: 600; }
+.choices .btn b .tag { font-weight: 600; }
+.reply p.question { margin: 0 0 4px; font-weight: 600; }
+.reply p.background { margin: 0 0 8px; font-size: 12px; white-space: pre-line; }
+#owner .reply p.background { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.reply dl { margin: 0 0 8px; font-size: 12px; }
+.reply dt { font-weight: 600; }
+.reply dd { margin: 0 0 4px; }
+.todo { margin: 2px 0 0; padding-left: 18px; font-size: 12px; overflow-wrap: anywhere; list-style: disc; }
+.rows .todo li { padding: 1px 0; border: 0; }
 .reply form .btn { min-height: 30px; }
 .reply form > .btn { margin-top: 6px; }
 .reply .btn[aria-disabled="true"] { cursor: default; border-color: var(--line); color: var(--muted); }
@@ -396,7 +408,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
     <section id="current"><h3 data-i18n="nowTitle"></h3><div id="currentBody"></div></section>
     <section id="criteria"><h3 data-i18n="criteriaTitle"></h3><ul id="criteriaList"></ul><p class="note muted" id="criteriaNote"></p></section>
     <section id="talk"><h3 data-i18n="decisionsTitle"></h3><ul id="talkList" class="records"></ul></section>
-    <section id="replyBox"><h3 data-i18n="replyTitle"></h3><div id="replySlot"></div></section>
+    <section id="replyBox"><h3 id="replyTitle"></h3><div id="replySlot"></div></section>
     <section id="historyBox"><h3 data-i18n="historyTitle"></h3><p class="note muted" id="historyNote"></p><ol id="history" class="timeline"></ol><details id="historyMore" hidden><summary></summary><ol id="historyRest" class="timeline"></ol></details></section>
     <section id="relations"><div id="relationsBody"></div><details id="settled" hidden><summary></summary><div id="settledBody"></div></details></section>
     <section id="usage"><h3 data-i18n="usageTitle"></h3><div id="usageBody"></div><details id="usageMore" hidden><summary data-i18n="breakdown"></summary><div id="usageDetail"></div></details></section>
@@ -519,7 +531,11 @@ const MESSAGES = {
     noOwner: 'Nothing needs you.',
     decisionsTitle: 'Decisions',
     talk: { asked: 'Waiting for your answer', answered: 'Answered, being checked', replied: 'Decided', unread: 'Being checked' },
-    said: { question: 'Banto: question', answer: 'Owner: answer', comment: 'Owner: comment', reply: 'Banto: decision' },
+    said: { question: 'Banto: question', answer: 'Owner: answer', comment: 'Owner: comment', reply: 'Banto: decision', next: 'Banto: next' },
+    askTitle: 'Your decision needed',
+    tellTitle: 'Tell Claude',
+    noQuestion: 'No question here. There is work left for you.',
+    todoMore: (n) => `${n} more`,
     answerLink: 'Answer in a comment',
     onGitHub: 'Read on GitHub',
     replyTitle: 'Send a comment',
@@ -527,6 +543,11 @@ const MESSAGES = {
       label: (n) => `Your comment on #${n}`,
       change: (n) => `What to change in PR #${n}`,
       choices: 'Choices (pressing one puts it in the box; nothing is sent yet)',
+      recommended: 'Recommended',
+      reason: 'Why it is recommended',
+      need: 'Needed by',
+      rest: 'Read the rest on GitHub',
+      tell: 'This is not an answer to a question. Claude reads this comment as an instruction.',
       choice: (n, text) => `${n} (${text})`,
       to: (n, login) => `Posted on #${n} as a comment by @${login}.`,
       limit: 'Releases, billing, deleting and the like cannot be approved here.',
@@ -834,7 +855,11 @@ const MESSAGES = {
     noOwner: '判断待ちはありません。',
     decisionsTitle: '判断の記録',
     talk: { asked: '回答待ち', answered: '回答済み、確認中', replied: '方針決定', unread: '確認中' },
-    said: { question: 'Banto: 質問', answer: 'オーナー: 回答', comment: 'オーナー: コメント', reply: 'Banto: 方針' },
+    said: { question: 'Banto: 質問', answer: 'オーナー: 回答', comment: 'オーナー: コメント', reply: 'Banto: 方針', next: 'Banto: 次にすること' },
+    askTitle: '判断してほしいこと',
+    tellTitle: 'Claudeに伝える',
+    noQuestion: '質問はありません。あなたの作業が残っています。',
+    todoMore: (n) => `ほかに${n}件`,
     answerLink: 'コメントで答える',
     onGitHub: 'GitHubで読む',
     replyTitle: 'コメントを送る',
@@ -842,6 +867,11 @@ const MESSAGES = {
       label: (n) => `#${n} へのコメント`,
       change: (n) => `PR #${n} で修正してほしい点`,
       choices: '選択肢(押すと入力欄に入ります。まだ送りません)',
+      recommended: 'おすすめ',
+      reason: 'おすすめの理由',
+      need: 'いつまでに必要か',
+      rest: '続きをGitHubで読む',
+      tell: '質問への回答ではありません。Claudeはこのコメントを指示として読みます。',
       choice: (n, text) => `${n}(${text})`,
       to: (n, login) => `#${n} に、@${login} のコメントとして投稿します。`,
       limit: '公開、課金、削除などの承認はここではできません。',
@@ -1204,6 +1234,8 @@ const CI = { running: ['running', 's-working'], success: ['done', 's-ready'], fa
 const KIND = { merged: ['merged', 's-review'], done: ['done', 's-done'], opened: ['review', 's-working'] };
 const RECENT_SHOWN = 6;
 const DECISIONS_SHOWN = 5;
+const DECIDED_SHOWN = 3;
+const DECIDED_FOR = 86_400_000;
 const HISTORY_FIRST = 8;
 const W = 186;
 const GAP = 26;
@@ -1825,14 +1857,27 @@ function renderSide() {
   for (const r of state.decisions) if (r.question && r.state !== 'replied' && !talking.has(r.n)) talking.set(r.n, r);
   // An issue being written to stays listed, so that no update takes the draft away.
   const writing = (n) => !!(drafts.get(n)?.text || drafts.get(n)?.sending);
+  // What Claude made of a recent answer stays in this box for a day.
+  const decided = new Map();
+  for (const r of state.decisions) {
+    if (decided.size < DECIDED_SHOWN && r.state === 'replied' && r.question && r.answer && !talking.has(r.n)
+      && !decided.has(r.n) && Date.now() - Date.parse(r.at) < DECIDED_FOR) decided.set(r.n, r);
+  }
+  const asking = (i) => i.status === 'owner' || i.status === 'yours' || writing(i.n) || !!drafts.get(i.n)?.note
+    || (talking.has(i.n) && i.status !== 'done' && i.status !== 'dropped');
   const owner = state.issues
-    .filter((i) => i.status === 'owner' || i.status === 'yours' || writing(i.n) || drafts.get(i.n)?.note || (talking.has(i.n) && i.status !== 'done' && i.status !== 'dropped'))
+    .filter((i) => asking(i) || decided.has(i.n))
     .map((i) => {
       const r = talking.get(i.n);
       const reply = asksOwner(i.n) || writing(i.n) || !!drafts.get(i.n)?.note;
-      if (i.review && !r) return { n: i.n, title: i.title, summary: i.review.look, pr: i.pr.n, url: i.pr.url, reply };
-      return { n: i.n, title: i.title, state: r?.state, summary: r?.question, reply };
-    });
+      const past = decided.get(i.n) ?? null;
+      if (i.review && !r) return { n: i.n, title: i.title, summary: i.review.look, pr: i.pr.n, url: i.pr.url, reply, past, waits: true };
+      // An open question is laid out by the box below it.
+      const summary = openQuestion(i.n) ? null : r?.question;
+      return { n: i.n, title: i.title, state: r?.state, summary, reply, past, todo: r ? null : i.todo, waits: asking(i) };
+    })
+    // What still waits for the owner comes first.
+    .sort((a, b) => b.waits - a.waits);
   keyed($('owner'), owner, (i) => i.n, () => el('li', '', cardButton('link'), el('div'), el('div')), (li, i) => {
     const [button, more, slot] = li.children;
     button.dataset.n = i.n;
@@ -1842,11 +1887,17 @@ function renderSide() {
     fill(more,
       i.summary ? el('p', 'ask clamp', i.summary) : null,
       i.state === 'answered' ? mark('running', t.talk.answered, 's-working') : null,
+      i.todo ? el('p', 'ask', t.noQuestion) : null,
+      i.todo?.items.length ? el('ul', 'todo', ...i.todo.items.map((text) => el('li', '', text))) : null,
+      i.todo?.more ? el('p', 'note muted', t.todoMore(i.todo.more)) : null,
+      i.past ? mark('done', t.talk.replied, 's-done') : null,
+      said('banto', 'reply', i.past?.decision),
+      said('banto', 'next', i.past?.next),
       review || null);
     mount(slot, i.reply ? replyNode('list', i.n) : null);
   });
   for (const i of owner) if (i.reply) replyNode('list', i.n).draw();
-  $('noOwner').hidden = owner.length > 0;
+  $('noOwner').hidden = owner.some((i) => i.waits);
   $('ownerBox').toggleAttribute('data-any', owner.length > 0);
 
   $('next').hidden = !state.next.length;
@@ -1921,6 +1972,7 @@ function drawRecords(list, records, withIssue) {
       said('banto', 'question', r.question),
       said('owner', r.question ? 'answer' : 'comment', r.answer),
       said('banto', 'reply', r.decision),
+      withIssue ? null : said('banto', 'next', r.next),
     ].filter(Boolean));
     if (held) li.querySelector(`[data-key="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
   });
@@ -2012,11 +2064,13 @@ function renderDetail() {
   $('criteriaNote').hidden = total <= i.criteria.length;
   $('criteriaNote').textContent = t.moreCriteria(total - i.criteria.length);
 
-  const talk = state.decisions.filter((r) => r.n === i.n);
+  const closed = i.status === 'done' || i.status === 'dropped';
+  // The open question is shown whole where it is answered, not here as well.
+  const talk = state.decisions.filter((r) => r.n === i.n && (closed || r !== openQuestion(i.n)));
   $('talk').hidden = !talk.length;
   drawRecords($('talkList'), talk, false);
 
-  const closed = i.status === 'done' || i.status === 'dropped';
+  $('replyTitle').textContent = openQuestion(i.n) ? t.askTitle : openReview(i.n) ? t.replyTitle : t.tellTitle;
   $('replyBox').hidden = closed && !drafts.get(i.n)?.text && !drafts.get(i.n)?.note;
   const reply = replyNode('detail', i.n);
   mount($('replySlot'), reply);
@@ -2769,6 +2823,7 @@ function targetOf(n) {
     n: asked?.thread ?? review?.n ?? n,
     review: !!review,
     url: asked?.url ?? review?.url ?? state.decisions.find((r) => r.n === n)?.url ?? issue?.url ?? '',
+    // What pressing each choice puts in the box.
     choices: (asked?.choices ?? []).map((c) => t.reply.choice(c.n, c.text.replace(/[.\u3002]$/, ''))),
     closed: !issue || issue.status === 'done' || issue.status === 'dropped',
   };
@@ -2834,19 +2889,25 @@ function replyNode(where, n) {
   input.dataset.key = `reply-${n}`;
   const to = el('p', 'note');
   to.id = `reply-to-${where}-${n}`;
+  const tell = el('p', 'note', say.tell);
+  tell.id = `reply-tell-${where}-${n}`;
+  const question = el('p', 'question');
+  const background = el('p', 'background');
+  const rest = el('p', 'note');
+  const reasons = el('dl');
   const limit = el('p', 'note muted', say.limit);
   limit.id = `reply-limit-${where}-${n}`;
-  input.setAttribute('aria-describedby', `${to.id} ${limit.id}`);
+  input.setAttribute('aria-describedby', `${tell.id} ${to.id} ${limit.id}`);
   const notBegun = el('p', 'note s-owner', say.notBegun);
   const button = el('button', 'btn', icon('send'), say.send);
   button.type = 'submit';
   button.dataset.key = `send-${n}`;
-  const form = el('form', '', choices, input, to, limit, notBegun, button);
+  const form = el('form', '', tell, input, to, limit, notBegun, button);
   const why = el('p', 'note');
   const status = el('p', 'note');
   status.setAttribute('role', 'status');
   const link = el('p', 'note');
-  node.append(form, why, status, link);
+  node.append(question, background, rest, choices, reasons, form, why, status, link);
 
   const edit = (text) => {
     Object.assign(draftOf(n), { text, id: null, note: null });
@@ -2860,7 +2921,7 @@ function replyNode(where, n) {
   // A choice replaces the one chosen before and keeps the words added after it.
   const choose = (text) => {
     const d = draftOf(n);
-    if (d.sending) return;
+    if (d.sending || blockerOf(targetOf(n))) return;
     const before = targetOf(n).choices.find((c) => d.text.startsWith(c));
     edit((before ? text + d.text.slice(before.length) : d.text ? `${text} ${d.text}` : text).slice(0, input.maxLength));
     input.focus();
@@ -2875,18 +2936,36 @@ function replyNode(where, n) {
     const wanted = where === 'detail' || asksOwner(n) || !!d.text || d.sending;
     // What has been written stays in sight even when it cannot be sent.
     form.hidden = !wanted || (!!blocked && !d.text);
-    const sig = JSON.stringify(target.choices);
+    const asked = openQuestion(n);
+    // All of it is text from GitHub, so it goes in as text only.
+    const sig = JSON.stringify([asked?.question, asked?.background, asked?.more, asked?.url, asked?.choices, asked?.recommend, asked?.why, asked?.need]);
     if (choices.sig !== sig) {
       choices.sig = sig;
+      question.hidden = !asked?.question;
+      question.textContent = asked?.question ?? '';
+      background.hidden = !asked?.background;
+      background.textContent = asked?.background ?? '';
+      const cut = asked?.more ? external(asked.url, say.rest) : null;
+      if (cut) cut.dataset.key = `rest-${n}`;
+      rest.hidden = !cut;
+      rest.replaceChildren(...(cut ? [cut] : []));
       choices.hidden = !target.choices.length;
       choices.replaceChildren(...target.choices.map((text, k) => {
-        const b = el('button', 'btn', text);
+        const c = asked.choices[k];
+        const name = el('b', '', `${c.n}. ${c.text}`, c.n === asked.recommend ? el('span', 'tag', say.recommended) : null);
+        const b = el('button', 'btn', name, c.result ? el('span', '', c.result) : null);
         b.type = 'button';
         b.dataset.key = `choice-${n}-${k}`;
         b.addEventListener('click', () => choose(text));
         return b;
       }));
+      const said = [[say.reason, asked?.why], [say.need, asked?.need]].filter(([, text]) => text);
+      reasons.hidden = !said.length;
+      reasons.replaceChildren(...said.flatMap(([name, text]) => [el('dt', '', name), el('dd', '', text)]));
     }
+    for (const b of choices.children) b.setAttribute('aria-disabled', !!blocked);
+    // Said only where nothing was asked, and only when the comment will be read.
+    tell.hidden = !!asked || target.review || !state.answer.begun || !!blocked;
     const label = target.review ? say.change(target.n) : say.label(target.n);
     input.setAttribute('aria-label', label);
     input.placeholder = label;

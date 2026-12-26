@@ -12,7 +12,7 @@ import { createServer, get } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
-import { choicesOf, createReviewReader, decisionLines, decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment, postComment, reviewsOf, startOf } from '../comments.mjs';
+import { REQUEST_HEADING, createReviewReader, nameAndResult, questionParts, decisionLines, decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment, postComment, reviewsOf, startOf } from '../comments.mjs';
 import { change, homeOf, openSettings, viewOf } from '../settings.mjs';
 import { runGh, SIGNED_OUT } from '../gh.mjs';
 import { createAccess, loadKey, ticketFor } from './access.mjs';
@@ -42,6 +42,9 @@ const COMMENTS_DAYS = 90; // older comments are not looked at
 const COMMENTS_MS = 30_000; // comments are asked for less often than issues
 const POST_MS = 60_000; // how long a comment being sent is waited for
 const CHOICE_CHARS = 80;
+const BACKGROUND_CHARS = 500;
+const BACKGROUND_LINES = 8;
+const TODO_SHOWN = 3;
 const TOGETHER_MS = 10 * 60_000; // a merge and its issue closing this close together are one event
 const ISSUE_BRANCH = /^issue-(\d+)(?:-|$)/;
 const PROBE_MS = 1000;
@@ -110,6 +113,43 @@ export function plainText(markdown) {
 // The acceptance criteria as the detail pane lists them. For that pane only: sharing never takes them.
 export const criteriaOf = (body) => taskItems(body).slice(0, CRITERIA_SHOWN)
   .map(({ done, text }) => ({ done, text: clip(plainText(text), CRITERION_CHARS) }));
+
+// What the owner is asked to do on an issue without a question: the body's request section,
+// or else its unchecked checklist items.
+export function todoOf(body) {
+  const lines = String(body ?? '').replace(/<!--[\s\S]*?(-->|$)/g, '').split(/\r?\n/);
+  const start = lines.findIndex((l) => REQUEST_HEADING.test(l));
+  let section = start < 0 ? [] : lines.slice(start + 1);
+  const end = section.findIndex((l) => /^#{1,6}\s/.test(l));
+  if (end >= 0) section = section.slice(0, end);
+  const asked = section.filter((l) => l.trim() && !/^\s*(?:[-*+]\s+)?\[[xX]\]/.test(l))
+    .map((l) => l.replace(/^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[ \]\s+)?/, ''));
+  const all = asked.length ? asked : taskItems(body).filter((i) => !i.done).map((i) => i.text);
+  return { items: all.slice(0, TODO_SHOWN).map((t) => clip(plainText(t), CRITERION_CHARS)), more: Math.max(0, all.length - TODO_SHOWN) };
+}
+
+// An open question as the page lays it out: cut to size, and plain text only.
+export function askOf(body) {
+  const parts = questionParts(body);
+  const lines = parts.background.split('\n').filter((l) => !/^\s*(```|~~~)/.test(l))
+    .map((l) => plainText(l.replace(/^\s*#{1,6}\s+/, '')));
+  const whole = lines.join('\n').trim();
+  const head = lines.slice(0, BACKGROUND_LINES).join('\n').trim();
+  const background = head.length > BACKGROUND_CHARS ? `${head.slice(0, BACKGROUND_CHARS - 1)}…` : head;
+  const short = (text) => (text ? clip(plainText(text), CRITERION_CHARS) : null);
+  return {
+    background: background || null,
+    more: whole.length > BACKGROUND_CHARS || lines.length > BACKGROUND_LINES,
+    choices: parts.choices.map(({ n, text }) => {
+      const plain = plainText(text);
+      const pair = parts.formed ? nameAndResult(plain) : null;
+      return { n, text: clip(pair?.name ?? plain, CHOICE_CHARS), ...(pair && { result: clip(pair.result, CRITERION_CHARS) }) };
+    }),
+    recommend: parts.recommend,
+    why: short(parts.why),
+    need: short(parts.need),
+  };
+}
 
 export function ciState(rollup) {
   if (!rollup?.length) return 'none';
@@ -396,10 +436,11 @@ export function recordsOf(comments, issues = [], prs = [], olderMark = null) {
       at: r.at,
       url: latest.url,
       question: first(r.question),
-      // For the buttons of an open question.
-      choices: r.state === 'asked' ? choicesOf(r.question.body).map((c) => ({ n: c.n, text: clip(plainText(c.text), CHOICE_CHARS) })) : [],
+      // An open question, laid out to be answered here.
+      ...(r.state === 'asked' ? askOf(r.question.body) : { choices: [] }),
       answer,
       decision: r.state === 'replied' ? short(reply?.decided) : null,
+      next: r.state === 'replied' ? short(reply?.next) : null,
     };
   });
 }
@@ -461,6 +502,16 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     const waitingOn = blockers.filter((b) => (stateById.get(b.number) ?? b.state) !== 'CLOSED').map((b) => b.number);
     const unlisted = Math.max(0, (i.blockedBy?.totalCount ?? 0) - blockers.length);
     const labels = (i.labels ?? []).map((l) => l.name);
+    const status = statusOf({
+      state: i.state,
+      stateReason: i.stateReason,
+      needsOwner: labels.includes('needs-owner'),
+      hasOpenPr: !!pr,
+      handedOver: !!review?.yours,
+      hasWorktree: !!worktree,
+      agentActive: mine.some((a) => a.active || a.stalled),
+      blocked: waitingOn.length + unlisted > 0,
+    });
     return {
       n: i.number,
       title: i.title,
@@ -471,16 +522,8 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
       blockedBy: blockers.map((b) => b.number),
       waitingOn: i.state === 'OPEN' ? waitingOn : [],
       unlisted,
-      status: statusOf({
-        state: i.state,
-        stateReason: i.stateReason,
-        needsOwner: labels.includes('needs-owner'),
-        hasOpenPr: !!pr,
-        handedOver: !!review?.yours,
-        hasWorktree: !!worktree,
-        agentActive: mine.some((a) => a.active || a.stalled),
-        blocked: waitingOn.length + unlisted > 0,
-      }),
+      status,
+      todo: status === 'owner' ? todoOf(i.body) : null,
       pr: pr ? { n: pr.number, title: pr.title, url: pr.url, draft: !!pr.isDraft, ci: ciState(pr.statusCheckRollup), head: pr.headRefOid ?? '' } : null,
       review: review?.yours ? { id: review.id, look: clip(plainText(review.look), CRITERION_CHARS) } : null,
       worktree,

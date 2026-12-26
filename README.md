@@ -157,11 +157,11 @@ When Claude needs a decision, it asks in a comment on the issue, with numbered c
 
 ### Answer from the dashboard
 
-Under "Needs you", press a choice to put it in the box, add a word if you like, and press **Send comment**. A question without numbered choices has the box only, and the details of any open issue let you send a word without being asked. The dashboard posts it with `gh`, as your own comment on the issue (or on the pull request where the question was asked), and Claude receives it like one written on GitHub.
+Under "Needs you", a question comes with its background, what each choice leads to, the recommended one with its reason, and when an answer is needed. An issue with no question lists what is left for you to do, and Claude's decision stays there for a day. Press a choice to put it in the box, add a word if you like, and press **Send comment**. A question without numbered choices has the box only, and the details of any open issue let you send a word without being asked. The dashboard posts it with `gh`, as your own comment on the issue (or on the pull request where the question was asked), and Claude receives it like one written on GitHub.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-en-dark.png">
-  <img width="312" alt="Needs you: a question with two choices, the chosen one in the box, where it will be posted and under which name, and the button to send it" src="docs/images/answer-en-light.png">
+  <img width="312" alt="Needs you: a question with its background, two choices and what each leads to, the recommendation and when it is needed, the chosen one in the box, where it will be posted and under which name, and the button to send it" src="docs/images/answer-en-light.png">
 </picture>
 
 - **This comment is the only thing the dashboard writes to GitHub**, and only when you press the button. It cannot edit issues, merge or add labels, and Banto never reads your token.

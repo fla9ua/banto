@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import {
   addRow, buildState, ciState, countChecks, createAgentReader, criteriaOf, kindOfTool, plainText, recentActivity, createDashboard, describeTool, newRecord, nextSteps, totalSpan, usageOf,
   issueOfBranch, listen, matchIssue, parseWorktrees, promptOf, statusOf, summarizeTail,
-  codeVersion, costOf, createCollector, recordsOf, findRunning, MESSAGES as TERMINAL, openCommand, PRODUCT, PRODUCT_URL, projectsDirOf, terminalLanguage,
+  codeVersion, costOf, createCollector, recordsOf, todoOf, findRunning, MESSAGES as TERMINAL, openCommand, PRODUCT, PRODUCT_URL, projectsDirOf, terminalLanguage,
 } from './server.mjs';
 
 const SERVER = fileURLToPath(new URL('./server.mjs', import.meta.url));
@@ -770,8 +770,8 @@ test('records on the page come from the comments, asked for by what changed and 
   await collector.refreshGithub();
   let [record] = collector.snapshot().decisions;
   assert.deepEqual([record.n, record.state, record.title, record.question], [4, 'asked', 'Issue 4', 'Which one?']);
-  // Only the short lines are sent, never the whole comment.
-  assert.ok(!JSON.stringify(record).includes('xxxx'));
+  // Only what the page shows is sent, cut to size, never the whole comment.
+  assert.ok(record.background.length <= 500 && record.more);
 
   // An answer written on the pull request belongs to the issue's record when the question is there too.
   answers = [comment(2, 4, 'me', '1', ago(30)), comment(3, 4, 'stranger', 'STRANGER', ago(20))];
@@ -786,7 +786,7 @@ test('records on the page come from the comments, asked for by what changed and 
   [record] = collector.snapshot().decisions;
   assert.deepEqual([record.state, record.question, record.answer, record.decision], ['replied', 'Which one?', '1 (a)', 'Use a.']);
   assert.match(record.url, /issuecomment-5$/);
-  assert.ok(!JSON.stringify(record).includes('NEXT-LINE'));
+  assert.equal(record.next, 'NEXT-LINE');
 
   const slow = createCollector({ repo: '/nowhere', run, readAgents: async () => [] });
   await slow.refreshGithub();
@@ -866,4 +866,10 @@ test('stacked pull requests have a place, also before the top one is opened', ()
   });
   assert.deepEqual(state.issues.map((i) => i.stack), [{ at: 1, of: 3, on: null }, { at: 2, of: 3, on: 1 }, { at: 3, of: 3, on: 2 }, null, null]);
   assert.equal(state.issues[2].status, 'working');
+});
+
+test('what the owner has to do is the request section, or else the unchecked items', () => {
+  assert.deepEqual(todoOf('## Goal\n- [ ] x\n## What I need from you\n\n1. **Sign** up\n2. b\n- [x] done\n3. c\n4. d\n## Other\nno'), { items: ['Sign up', 'b', 'c'], more: 1 });
+  assert.deepEqual(todoOf('- [x] a\n- [ ] b'), { items: ['b'], more: 0 });
+  assert.deepEqual(todoOf(''), { items: [], more: 0 });
 });

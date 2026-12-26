@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Comments on issues and pull requests: what Banto writes, what the owner answered, and waiting for it.
-//   node comments.mjs post question|note NUMBER [--lang ja] [--repo OWNER/NAME] < body
+//   node comments.mjs post question NUMBER --recommend N --why TEXT --need TEXT [--lang ja] [--repo OWNER/NAME] < body
+//   node comments.mjs post question NUMBER --open --need TEXT < body   (no choices: a free answer)
+//   node comments.mjs post note NUMBER [--lang ja] [--repo OWNER/NAME] < body
 //   node comments.mjs post decision NUMBER --re ID[,ID]|screen --decided TEXT --received TEXT --next TEXT [--lang ja]
 //   node comments.mjs post review PR_NUMBER --look TEXT --checked TEXT --unchecked TEXT [--lang ja]
 //   node comments.mjs watch [--pr N[,N]] [--once] [--owner LOGIN] [--repo OWNER/NAME] [--since TIME] [--seen KEYS] [--interval SEC] [--max-minutes N]
@@ -157,24 +159,82 @@ export function decisionsOf(comments, open = new Set(), olderMark = null) {
   return all.sort((a, b) => b.at.localeCompare(a.at));
 }
 
-// The numbered choices of a question: the first list counting up from 1 with two or more items.
-export function choicesOf(body) {
+// The first (or the last) list counting up from 1 with two or more items, each with the lines it takes up.
+function numberedList(lines, last = false) {
+  const found = [];
   let fence = false;
   let list = [];
-  for (const line of String(body ?? '').split(/\r?\n/)) {
+  const close = () => {
+    if (list.length > 1) found.push(list);
+    list = [];
+  };
+  lines.forEach((line, at) => {
     if (/^\s*(```|~~~)/.test(line)) fence = !fence;
     else if (!fence) {
       const [, number, text] = /^ {0,3}(\d{1,2})[.)]\s+(\S.*)$/.exec(line) ?? [];
-      if (Number(number) === list.length + 1) list.push({ n: list.length + 1, text: text.trim() });
-      else if (number === '1') list = [{ n: 1, text: text.trim() }];
-      // Blank and indented lines belong to the item above; anything else ends the list.
-      else if (/^\S/.test(line)) {
-        if (list.length > 1) break;
-        list = [];
-      }
+      const item = () => ({ n: list.length + 1, text: text.trim(), rows: [at] });
+      if (Number(number) === list.length + 1) list.push(item());
+      else if (number === '1') {
+        close();
+        list.push(item());
+      } else if (/^\S/.test(line)) close(); // Blank and indented lines belong to the item above; anything else ends the list.
+      else if (line.trim()) list.at(-1)?.rows.push(at);
     }
+  });
+  close();
+  return (last ? found.at(-1) : found[0]) ?? [];
+}
+
+// The numbered choices of a question.
+export function choicesOf(body) {
+  return numberedList(String(body ?? '').split(/\r?\n/)).slice(0, CHOICES_MAX).map(({ n, text }) => ({ n, text }));
+}
+
+// The headings post question closes a question with, in either language.
+const FIELDS = {
+  en: { recommend: 'Recommended', why: 'Why', need: 'Needed' },
+  // ja:start
+  ja: { recommend: 'おすすめ', why: '理由', need: 'いつまでに' },
+  // ja:end
+};
+const FIELD = new RegExp(`^\\*\\*(${Object.values(FIELDS).flatMap(Object.values).join('|')})\\*\\*[:\uff1a]\\s*(.*)$`);
+const fieldOf = (word) => Object.values(FIELDS).flatMap(Object.entries).find(([, w]) => w === word)[0];
+// "Name: what happens". An ASCII colon needs a space after it, so that an address stays whole.
+export const nameAndResult = (text) => {
+  const [, name, result] = /^(.+?)(?:\uff1a|:(?=\s))\s*(\S.*)$/.exec(text) ?? [];
+  return name ? { name, result } : null;
+};
+
+// A question taken apart. One without the closing headings (the older form) keeps everything
+// but its first line and its choices as background.
+export function questionParts(body) {
+  const lines = String(body ?? '').split(/\r?\n/);
+  const fields = {};
+  let end = lines.length;
+  for (; end; end--) {
+    const line = lines[end - 1].trim();
+    const [, word, value] = FIELD.exec(line) ?? [];
+    if (word) fields[fieldOf(word)] = value;
+    else if (line) break;
   }
-  return list.length > 1 ? list.slice(0, CHOICES_MAX) : [];
+  const formed = 'need' in fields;
+  const rest = formed ? lines.slice(0, end) : lines;
+  // Without a recommendation the formed question is an open one, and its lists are background.
+  const list = formed && !fields.recommend ? [] : numberedList(rest, formed).slice(0, CHOICES_MAX);
+  const used = new Set(list.flatMap((c) => c.rows));
+  const first = rest.findIndex((l) => l.trim());
+  return {
+    question: rest[first]?.trim() ?? '',
+    background: rest.filter((_, i) => i > first && !used.has(i)).join('\n').replace(/\n\s*\n(\s*\n)+/g, '\n\n').trim(),
+    choices: list.map(({ n, rows }) => {
+      const text = rows.map((i) => rest[i].trim()).join(' ').replace(/^\d+[.)]\s+/, '');
+      return { n, text: formed ? text : list[n - 1].text };
+    }),
+    formed,
+    recommend: Number(fields.recommend) || null,
+    why: fields.why ?? null,
+    need: fields.need ?? null,
+  };
 }
 
 // ---------- Writing ----------
@@ -211,6 +271,9 @@ const langOf = (lang) => (/^ja\b/i.test(lang ?? '') ? 'ja' : 'en');
 // The colon after a label may be a full-width one.
 const RECEIVED = new RegExp(`^\\**(?:${LABELS.en.received}|${LABELS.ja.received})\\**\\s*[:\uff1a]\\**\\s*(.*)$`, 'i');
 // Written by hand in an older form, the decision may sit behind a label of its own.
+const NEXT = new RegExp(`^\\**(?:${LABELS.en.next}|${LABELS.ja.next})\\**\\s*[:\uff1a]\\**\\s*(.*)$`, 'i');
+// The section of an issue's body that says what the owner has to do by hand.
+export const REQUEST_HEADING = /^#{1,6}\s*(?:What I need from you|\u304a\u9858\u3044\u3057\u305f\u3044\u3053\u3068)/i;
 const DECIDED = /^\**(?:Decision|\u6c7a\u3081\u305f\u65b9\u91dd|\u65b9\u91dd)\**\s*[:\uff1a]\**\s*(.*)$/i;
 
 export function decisionBody({ decided, received, next }, lang = 'en') {
@@ -228,11 +291,43 @@ export function reviewBody({ look, checked, unchecked }, lang = 'en') {
   return `${first}\n\n**${words.checked}**: ${yes}\n**${words.unchecked}**: ${no}`;
 }
 
+// A question in the one form the dashboard reads. Says everything that is missing at once.
+export function questionBody(body, { recommend, why, need, open = false } = {}, lang = 'en') {
+  const text = String(body ?? '').trim();
+  const [first = '', ...after] = text.split(/\r?\n/);
+  const [reason, when] = [why, need].map((v) => String(v ?? '').replace(/\s+/g, ' ').trim());
+  const list = open ? [] : numberedList(after, true);
+  const used = new Set(list.flatMap((c) => c.rows));
+  const missing = [];
+  if (!first.trim() || /^\s*(#|>|[-*+]\s|\d+[.)]\s|```)/.test(first)) missing.push('the question itself on the first line');
+  if (!after.some((l, i) => l.trim() && !used.has(i))) missing.push('the background, between the question and the choices');
+  if (text.split(/\r?\n/).some((l) => FIELD.test(l.trim()))) missing.push('a body without the closing headings (the options add them)');
+  if (open) {
+    if (recommend !== undefined || why !== undefined) missing.push('no --recommend or --why with --open');
+  } else {
+    if (list.length < 2 || list.length > CHOICES_MAX) missing.push(`2 to ${CHOICES_MAX} numbered choices "1. Name: what happens" (or --open for a free answer)`);
+    else {
+      const bare = list.filter((c) => !nameAndResult([c.text, ...c.rows.slice(1).map((i) => after[i].trim())].join(' ')));
+      if (bare.length) missing.push(`"Name: what happens" in choice ${bare.map((c) => c.n).join(', ')}`);
+    }
+    if (!/^\d+$/.test(recommend ?? '') || Number(recommend) < 1 || (list.length && Number(recommend) > list.length)) {
+      missing.push('--recommend with the number of a choice');
+    }
+    if (!reason) missing.push('--why with the reason for it');
+  }
+  if (!when) missing.push('--need with when an answer is needed and what waits without it');
+  if (missing.length) throw new Error(`Not posted. The question needs: ${missing.join('; ')}`);
+  const words = FIELDS[langOf(lang)];
+  const tail = [!open && ['recommend', String(Number(recommend))], !open && ['why', reason], ['need', when]].filter(Boolean)
+    .map(([key, value]) => `**${words[key]}**: ${value}`);
+  return `${text}\n\n${tail.join('\n')}`;
+}
+
 // What was decided, and the answer it was decided on, as one line each. received is null when not written.
 export function decisionLines(body) {
   const lines = String(body).split('\n').map((l) => l.trim()).filter(Boolean);
   const found = (pattern) => lines.map((l) => pattern.exec(l)?.[1]).find(Boolean) ?? null;
-  return { decided: found(DECIDED) ?? lines[0] ?? '', received: found(RECEIVED) };
+  return { decided: found(DECIDED) ?? lines[0] ?? '', received: found(RECEIVED), next: found(NEXT) };
 }
 
 const PRIVATE_TEXT = /[\w.+-]+@(?!v?\d+\.\d)(?:[\w-]+\.)+[A-Za-z]{2,}(?![\w-])|\/(?:Users|home)\/[^/\s]+|[A-Za-z]:\\Users\\/;
@@ -478,6 +573,7 @@ async function main(argv) {
     options: {
       repo: { type: 'string' }, re: { type: 'string' }, lang: { type: 'string' }, 'body-file': { type: 'string' },
       decided: { type: 'string' }, received: { type: 'string' }, next: { type: 'string' },
+      recommend: { type: 'string' }, why: { type: 'string' }, need: { type: 'string' }, open: { type: 'boolean' },
       look: { type: 'string' }, checked: { type: 'string' }, unchecked: { type: 'string' }, pr: { type: 'string' },
       owner: { type: 'string' }, since: { type: 'string' }, seen: { type: 'string' }, once: { type: 'boolean' },
       interval: { type: 'string', default: '30' }, 'max-minutes': { type: 'string', default: '480' },
@@ -490,7 +586,8 @@ async function main(argv) {
       : kind === 'review' ? reviewBody(values, values.lang)
       : values['body-file'] ? await readFile(values['body-file'], 'utf8')
         : Buffer.concat(await process.stdin.toArray()).toString('utf8');
-    const body = formatComment(kind, text, { lang: values.lang, re: values.re?.split(',') });
+    const full = kind === 'question' ? questionBody(text, values, values.lang) : text;
+    const body = formatComment(kind, full, { lang: values.lang, re: values.re?.split(',') });
     if (kind === 'review') {
       const state = await ghRun(['api', `${base(values.repo)}/pulls/${number}`, '--jq', '.state']);
       if (state.trim() !== 'open') throw new Error(`#${number} is not an open pull request`);
