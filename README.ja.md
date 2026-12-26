@@ -95,7 +95,7 @@ claude plugin update banto@banto
 特定の版を使い続けるには、タグを付けてマーケットプレイスを追加します(追加済みなら先に外します)。
 
 ```sh
-claude plugin marketplace add fla9ua/banto#banto--v0.1.0
+claude plugin marketplace add fla9ua/banto#banto--v0.0.1
 ```
 
 ## 使い方
