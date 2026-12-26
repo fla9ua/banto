@@ -643,7 +643,7 @@ const privateState = () => ({
   totals: { activeMs: 60_000, cost: 1.5, unpriced: false, models: [{ model: 'MODEL-SECRET' }] },
   agents: [{ id: 'agent-SECRET', activity: 'HISTORY-SECRET', stalled: false }, { id: 'b', stalled: true }],
   activity: [{ title: 'RECENT-SECRET' }],
-  decisions: [{ n: 2, state: 'asked', title: 'T-SECRET', summary: 'ASK-SECRET', question: { text: 'QUESTION-SECRET', url: 'URL-SECRET' }, answers: [{ text: 'ANSWER-SECRET' }], reply: { text: 'REPLY-SECRET' } }],
+  decisions: [{ n: 2, state: 'asked', title: 'T-SECRET', url: 'URL-SECRET', question: 'QUESTION-SECRET', answer: 'ANSWER-SECRET', decision: 'REPLY-SECRET' }],
   issues: [
     { n: 1, status: 'done', title: 'DONE-SECRET', blockedBy: [], url: 'URL-SECRET' },
     {
@@ -765,22 +765,29 @@ test('records on the page come from the comments, asked for by what changed and 
   const collector = createCollector({ repo: '/nowhere', run, readAgents: async () => [], owner: undefined, commentsMs: 0 });
   await collector.refreshGithub();
   let [record] = collector.snapshot().decisions;
-  assert.deepEqual([record.n, record.state, record.title, record.summary], [4, 'asked', 'Issue 4', 'Which one?']);
-  assert.ok(record.question.text.length <= 600);
-  assert.ok(!record.question.text.includes('[!NOTE]'));
+  assert.deepEqual([record.n, record.state, record.title, record.question], [4, 'asked', 'Issue 4', 'Which one?']);
+  // Only the short lines are sent, never the whole comment.
+  assert.ok(!JSON.stringify(record).includes('xxxx'));
 
   // An answer written on the pull request belongs to the issue's record when the question is there too.
   answers = [comment(2, 4, 'me', '1', ago(30)), comment(3, 4, 'stranger', 'STRANGER', ago(20))];
   await collector.refreshGithub();
   [record] = collector.snapshot().decisions;
-  assert.deepEqual([record.state, record.answers.map((c) => c.text)], ['answered', ['1']]);
+  assert.deepEqual([record.state, record.answer, record.decision], ['answered', '1', null]);
   assert.ok(!JSON.stringify(collector.snapshot()).includes('STRANGER'));
   assert.equal(asked[1], first);
+
+  answers = [comment(5, 4, 'me', '<!-- banto:decision re=2 -->\n> [!NOTE]\n> **Banto: decision**\n\nUse a.\n\n**Answer received**: 1 (a)\n**Next**: NEXT-LINE', ago(10))];
+  await collector.refreshGithub();
+  [record] = collector.snapshot().decisions;
+  assert.deepEqual([record.state, record.question, record.answer, record.decision], ['replied', 'Which one?', '1 (a)', 'Use a.']);
+  assert.match(record.url, /issuecomment-5$/);
+  assert.ok(!JSON.stringify(record).includes('NEXT-LINE'));
 
   const slow = createCollector({ repo: '/nowhere', run, readAgents: async () => [] });
   await slow.refreshGithub();
   await slow.refreshGithub();
-  assert.equal(asked.length, 3);
+  assert.equal(asked.length, 4);
 });
 
 test('a thread on a pull request is shown under its issue', () => {

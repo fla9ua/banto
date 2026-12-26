@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatComment } from '../skills/banto/comments.mjs';
+import { decisionBody, formatComment } from '../skills/banto/comments.mjs';
 import { createDashboard, listen } from '../skills/banto/dashboard/server.mjs';
 
 const { chromium } = createRequire(join(process.cwd(), 'package.json'))('@playwright/test');
@@ -76,7 +76,9 @@ const COMMENTS = [
   [3, 'question', 290, 'Should quantities be numbers or text?\n\n1. Numbers with a unit\n2. Text as written\n\nRecommended: 1, so that servings can be scaled.',
     '分量は数値と文章のどちらで持ちますか。\n\n1. 数値と単位\n2. 書かれたままの文章\n\nおすすめ: 1。人数に合わせて増減できるためです。'],
   [3, null, 262, '1', '1'],
-  [3, 'decision', 258, 'Answer: 1.\nDecision: numbers with a unit.\nNext: define the data model.', '受け取った答え: 1\n決めた方針: 分量は数値と単位で持つ\n次にすること: データ構造を決める'],
+  [3, 'decision', 258,
+    { decided: 'Keep quantities as numbers with a unit.', received: '1 (numbers with a unit)', next: 'define the data model' },
+    { decided: '分量は数値と単位で持ちます。', received: '1(数値と単位)', next: 'データ構造を決める' }],
   [5, 'question', 40, 'Should search show recipes you lack an ingredient for?\n\n1. No\n2. Yes, marked as missing', '材料が足りないレシピも、検索に出しますか。\n\n1. 出さない\n2. 不足と分かるように出す'],
   [5, null, 4, '2, but list them last.', '2でお願いします。ただし後ろに並べてください。'],
   [10, 'question', 25, 'Which domain name should the site use?\n\n1. A short name\n2. A descriptive name\n\nRecommended: 1. The preview site (#11) waits for this.',
@@ -90,7 +92,7 @@ function fakeComments(lang) {
       id: 100 + i, created_at: iso(ago), updated_at: iso(ago), user: { login: 'cook' },
       issue_url: `https://api.github.com/repos/example/recipes/issues/${n}`, html_url: `${link(n)}#issuecomment-${100 + i}`,
       // A decision follows the answer it replies to.
-      body: kind ? formatComment(kind, text, { lang, re: kind === 'decision' ? [String(99 + i)] : [] }) : text,
+      body: kind ? formatComment(kind, kind === 'decision' ? decisionBody(text, lang) : text, { lang, re: kind === 'decision' ? [String(99 + i)] : [] }) : text,
     };
   });
 }
@@ -168,9 +170,7 @@ async function fakeRecords(dir, lang) {
 async function closeUps(page, url, tag) {
   await page.goto(url);
   await page.waitForFunction(() => document.querySelectorAll('#agents li').length >= 2);
-  // The exchanges with the owner, the decided one opened.
-  await page.locator('#decisions li[data-state="replied"] summary').click();
-  await page.evaluate(() => document.activeElement.blur());
+  // The exchanges with the owner.
   await page.locator('#decisionsBox').screenshot({ path: `${out}decisions-${tag}.png` });
   // The usage section on the right: total, time, and cost and tokens per model.
   await page.click('#totalsMore summary');

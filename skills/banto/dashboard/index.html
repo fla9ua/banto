@@ -176,11 +176,8 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 #current p { margin: 0; }
 .ask { margin: 2px 0 0; }
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.said { margin-top: 6px; background: var(--sunken); border-left: 3px solid var(--edge); padding: 6px 10px; }
-.said.from-banto { border-left-color: var(--working); }
-.said.from-owner { border-left-color: var(--owner); }
-.said p { margin: 2px 0 0; white-space: pre-wrap; font-size: 13px; }
-.said .mark { font-size: 12px; }
+.line { margin: 3px 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.line .mark { vertical-align: bottom; }
 .from-banto .mark { color: var(--working); }
 .from-owner .mark { color: var(--owner); }
 .records > li { padding: 8px 0; overflow-wrap: anywhere; }
@@ -398,7 +395,7 @@ const MESSAGES = {
     talk: { asked: 'Waiting for your answer', answered: 'Answered, being checked', replied: 'Decided', unread: 'Being checked' },
     said: { question: 'Banto: question', answer: 'Owner: answer', comment: 'Owner: comment', reply: 'Banto: decision' },
     answerLink: 'Answer in a comment',
-    exchange: 'Show the exchange',
+    onGitHub: 'Read on GitHub',
     agentsTitle: 'Running agents',
     noAgents: 'No agents are running.',
     recent: 'Recent activity',
@@ -591,7 +588,7 @@ const MESSAGES = {
     talk: { asked: '回答待ち', answered: '回答済み、確認中', replied: '方針決定', unread: '確認中' },
     said: { question: 'Banto: 質問', answer: 'オーナー: 回答', comment: 'オーナー: コメント', reply: 'Banto: 方針' },
     answerLink: 'コメントで答える',
-    exchange: 'やりとりを表示',
+    onGitHub: 'GitHubで読む',
     agentsTitle: 'いま動いている担当',
     noAgents: '動いている担当はいません。',
     recent: '最近の動き',
@@ -835,7 +832,7 @@ const STATUSES = Object.keys(MESSAGES.en.status);
 const CI = { running: ['running', 's-working'], success: ['done', 's-ready'], failure: ['fail', 's-fail'], none: ['dropped', 's-waiting'] };
 const KIND = { merged: ['merged', 's-review'], done: ['done', 's-done'], opened: ['review', 's-working'] };
 const RECENT_SHOWN = 6;
-const DECISIONS_SHOWN = 3;
+const DECISIONS_SHOWN = 5;
 const HISTORY_FIRST = 8;
 const W = 186;
 const GAP = 26;
@@ -1276,7 +1273,7 @@ function renderSide() {
     .filter((i) => i.status === 'owner' || (talking.has(i.n) && i.status !== 'done' && i.status !== 'dropped'))
     .map((i) => {
       const r = talking.get(i.n);
-      return { n: i.n, title: i.title, state: r?.state, summary: r?.summary, url: r?.question.url };
+      return { n: i.n, title: i.title, state: r?.state, summary: r?.question, url: r?.url };
     });
   keyed($('owner'), owner, (i) => i.n, () => el('li', '', cardButton('link'), el('div')), (li, i) => {
     const [button, more] = li.children;
@@ -1341,42 +1338,37 @@ function renderSide() {
   $('noActivity').hidden = state.activity.length > 0;
 }
 
-// Who spoke is told by name and icon, not by color alone. Comment text goes in as text, never as HTML.
-function said(who, kind, part) {
-  const link = external(part.url, shortTime(Date.parse(part.at)));
-  link.dataset.key = `comment-${part.id}`;
-  return el('div', `said from-${who}`,
-    el('span', 'row-head', mark(who, t.said[kind], ''), link),
-    el('p', '', part.text));
+// One line of an exchange. Who spoke is told by name and icon, not by color alone.
+// Comment text goes in as text, never as HTML.
+function said(who, kind, text) {
+  return text && el('p', `line from-${who}`, mark(who, t.said[kind], ''), ' ', text);
 }
 const TALK = { asked: ['owner', 's-owner'], answered: ['running', 's-working'], replied: ['done', 's-done'] };
-// One exchange a line, the comments themselves folded.
+// A short summary of each exchange; the whole of it is read on GitHub.
 function drawRecords(list, records, withIssue) {
-  keyed(list, records, (r) => `${r.n}-${r.question?.id ?? r.answers[0]?.id ?? r.reply.id}`, () => {
-    const fold = el('details', '', el('summary', '', t.exchange), el('div'));
-    const li = el('li', '', el('div'), fold);
-    fold.firstChild.dataset.key = 'fold';
-    return li;
-  }, (li, r) => {
-    const [head, fold] = li.children;
+  keyed(list, records, (r) => `${r.n}-${r.id}`, () => el('li'), (li, r) => {
     const [name, cls] = TALK[r.state];
     li.dataset.state = r.state;
     const open = withIssue && el('button', 'link', el('span', 'name', `#${r.n} ${r.title}`));
     if (open) {
       open.type = 'button';
-      open.dataset.key = 'issue';
+      open.dataset.key = `issue-${r.n}`;
       open.addEventListener('click', () => select(r.n));
     }
+    const link = external(r.url, shortTime(Date.parse(r.at)));
+    link.dataset.key = `talk-${r.id}`;
+    link.title = t.onGitHub;
+    link.setAttribute('aria-label', `${t.onGitHub}: #${r.n}, ${fullTime.format(Date.parse(r.at))}`);
     const label = !r.question && r.state === 'answered' ? t.talk.unread : t.talk[r.state];
-    fill(head,
-      el('span', 'row-head', mark(name, label, cls), time(Date.parse(r.at))),
+    const held = li.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    li.replaceChildren(...[
+      el('span', 'row-head', mark(name, label, cls), link),
       open || null,
-      el('p', 'ask clamp', r.summary));
-    swap(fold.lastChild, [r.question, r.answers, r.reply], () => [
-      r.question && said('banto', 'question', r.question),
-      ...r.answers.map((a) => said('owner', r.question ? 'answer' : 'comment', a)),
-      r.reply && said('banto', 'reply', r.reply),
-    ]);
+      said('banto', 'question', r.question),
+      said('owner', r.question ? 'answer' : 'comment', r.answer),
+      said('banto', 'reply', r.decision),
+    ].filter(Boolean));
+    if (held) li.querySelector(`[data-key="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
   });
 }
 

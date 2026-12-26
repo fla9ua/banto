@@ -10,7 +10,7 @@ import { createServer, get } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
-import { decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment } from '../comments.mjs';
+import { decisionLines, decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment } from '../comments.mjs';
 import { createUsageStore, REPO_ID } from './usage.mjs';
 
 // The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
@@ -30,7 +30,6 @@ const CRITERIA_SHOWN = 30;
 const CRITERION_CHARS = 200;
 const ACTIVITY_KEPT = 20;
 const DECISIONS_KEPT = 30;
-const COMMENT_CHARS = 600;
 const COMMENTS_DAYS = 90; // older comments are not looked at
 const COMMENTS_MS = 30_000; // comments are asked for less often than issues
 const TOGETHER_MS = 10 * 60_000; // a merge and its issue closing this close together are one event
@@ -339,23 +338,26 @@ export function recordsOf(comments, issues = [], prs = [], olderMark = null) {
   // A pull request's thread belongs to the issue it is for.
   const issueOf = new Map(prs.map((p) => [p.number, issueOfBranch(p.headRefName) ?? p.closingIssuesReferences?.[0]?.number]));
   const titles = new Map([...prs, ...issues].map((i) => [i.number, i.title]));
-  const part = (c) => c && {
-    text: c.body.length > COMMENT_CHARS ? `${c.body.slice(0, COMMENT_CHARS - 1)}…` : c.body,
-    url: c.url, at: c.at, id: c.id,
-  };
+  // Only the short lines the page shows are sent: the exchange itself is read on GitHub.
+  const short = (text) => clip(plainText(text ?? ''), CRITERION_CHARS) || null;
+  const first = (c) => c && short(c.body.split('\n').find((l) => l.trim()));
   const open = new Set([...issues, ...prs].filter((i) => i.state === 'OPEN').map((i) => i.number));
   return decisionsOf(comments, open, olderMark).slice(0, DECISIONS_KEPT).map((r) => {
     const n = issueOf.get(r.n) || r.n;
+    const reply = r.reply && decisionLines(r.reply.body);
+    // Once replied to, the answer reads as the reply restates it; until then, as the owner wrote it.
+    const answer = (r.state === 'replied' && short(reply?.received)) || first(r.answers.at(-1)) || short(reply?.received);
+    const latest = [r.question, ...r.answers, r.reply].filter(Boolean).sort((a, b) => a.updated.localeCompare(b.updated)).at(-1);
     return {
       n,
+      id: (r.question ?? r.answers[0] ?? r.reply).id,
       title: titles.get(n) ?? '',
       state: r.state,
       at: r.at,
-      // The first line of a question says what is asked.
-      summary: clip(plainText((r.question ?? r.answers[0] ?? r.reply).body.split('\n')[0]), CRITERION_CHARS),
-      question: part(r.question),
-      answers: r.answers.map(part),
-      reply: part(r.reply),
+      url: latest.url,
+      question: first(r.question),
+      answer,
+      decision: r.state === 'replied' ? short(reply?.decided) : null,
     };
   });
 }

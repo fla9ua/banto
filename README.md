@@ -98,11 +98,11 @@ These are instructions to a model, not a technical barrier. What Claude can actu
 
 ## Answer on GitHub
 
-When Claude needs a decision, it asks in a comment on the issue, with numbered choices and its recommendation. Answer with a new comment, even just `1`. Claude replies with what it understood, what it decided and what it does next, then carries on. You can also comment without being asked, on any open issue or pull request; comments from before Banto first wrote in the repository are left alone. The dashboard lists these exchanges under "Decisions" and on each issue.
+When Claude needs a decision, it asks in a comment on the issue, with numbered choices and its recommendation. Answer with a new comment, even just `1`. Claude replies with what it understood, what it decided and what it does next, then carries on. You can also comment without being asked, on any open issue or pull request; comments from before Banto first wrote in the repository are left alone. The dashboard sums up each exchange under "Decisions" and on each issue: the question, your answer and the decision in a line each, with a link to read it all on GitHub.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/decisions-en-dark.png">
-  <img width="312" alt="Decisions: a question waiting for an answer, an answer being checked, and a decided one with the exchange open" src="docs/images/decisions-en-light.png">
+  <img width="312" alt="Decisions: an answer being checked, a question waiting for an answer, and a decided one, each in a few lines" src="docs/images/decisions-en-light.png">
 </picture>
 
 - **It resumes by itself only while the Claude Code session is open.** Claude waits with a small script in the background (it looks every 30 seconds, for up to 8 hours at a time). If the session is closed, your answer is read when you resume it.
@@ -147,7 +147,7 @@ The dashboard reads:
 
 - Claude Code's subagent records (`~/.claude/projects/*/*/subagents/`, or under `CLAUDE_CONFIG_DIR`). It opens the start of every one, including those of other projects, to find the ones about yours. The page gets model names, times, token counts, tool names, file names and the short descriptions of commands, not the conversation.
 - Issues, pull requests and repository visibility, through `gh`. The page shows the text of each issue's checklist items; shared pictures and text never include it.
-- Comments on issues and pull requests (those changed in the last 90 days), through `gh`, to show questions, your answers and the replies. They are kept in memory only, shown as plain text, and never included in shared pictures or text.
+- Comments on issues and pull requests (those changed in the last 90 days), through `gh`, to show questions, your answers and the replies. They are kept in memory only, shown as short lines of plain text, and never included in shared pictures or text.
 - Worktrees, branches, the latest commits and the number of uncommitted files, through `git`
 
 It listens on `127.0.0.1` only, never writes to GitHub or your repository (comments are written by Claude, not by the dashboard), and collects no usage data. The one thing it writes is [the numbers it saves](#saved-numbers) on your computer. Its only network traffic of its own goes to GitHub through `gh`, which has [its own telemetry and opt-out](https://cli.github.com/telemetry). It has no login, so other users and programs on the same computer can open it.

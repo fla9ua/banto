@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Comments on issues and pull requests: what Banto writes, what the owner answered, and waiting for it.
-//   node comments.mjs post question|decision|note NUMBER [--re ID[,ID]|screen] [--lang ja] [--repo OWNER/NAME] < body
+//   node comments.mjs post question|note NUMBER [--lang ja] [--repo OWNER/NAME] < body
+//   node comments.mjs post decision NUMBER --re ID[,ID]|screen --decided TEXT --received TEXT --next TEXT [--lang ja]
 //   node comments.mjs watch [--once] [--owner LOGIN] [--repo OWNER/NAME] [--since TIME] [--seen KEYS] [--interval SEC] [--max-minutes N]
 // Claude writes with the owner's account, so only the mark on the first line tells the two apart.
 import { execFile } from 'node:child_process';
@@ -152,6 +153,34 @@ const HEADINGS = {
 };
 
 // An address ends in letters, and a package version such as name@1.2.3 is not one.
+// A decision is one sentence on what was decided, then the answer received and what comes next.
+// The dashboard reads the first two back.
+const LABELS = {
+  en: { received: 'Answer received', next: 'Next' },
+  // ja:start
+  ja: { received: '受け取った答え', next: '次にすること' },
+  // ja:end
+};
+const langOf = (lang) => (/^ja\b/i.test(lang ?? '') ? 'ja' : 'en');
+// The colon after a label may be a full-width one.
+const RECEIVED = new RegExp(`^\\**(?:${LABELS.en.received}|${LABELS.ja.received})\\**\\s*[:\uff1a]\\**\\s*(.*)$`, 'i');
+// Written by hand in an older form, the decision may sit behind a label of its own.
+const DECIDED = /^\**(?:Decision|\u6c7a\u3081\u305f\u65b9\u91dd|\u65b9\u91dd)\**\s*[:\uff1a]\**\s*(.*)$/i;
+
+export function decisionBody({ decided, received, next }, lang = 'en') {
+  const [what, got, then] = [decided, received, next].map((v) => String(v ?? '').replace(/\s+/g, ' ').trim());
+  if (!what || !got || !then) throw new Error('A decision needs --decided, --received and --next');
+  const words = LABELS[langOf(lang)];
+  return `${what}\n\n**${words.received}**: ${got}\n**${words.next}**: ${then}`;
+}
+
+// What was decided, and the answer it was decided on, as one line each. received is null when not written.
+export function decisionLines(body) {
+  const lines = String(body).split('\n').map((l) => l.trim()).filter(Boolean);
+  const found = (pattern) => lines.map((l) => pattern.exec(l)?.[1]).find(Boolean) ?? null;
+  return { decided: found(DECIDED) ?? lines[0] ?? '', received: found(RECEIVED) };
+}
+
 const PRIVATE_TEXT = /[\w.+-]+@(?!v?\d+\.\d)(?:[\w-]+\.)+[A-Za-z]{2,}(?![\w-])|\/(?:Users|home)\/[^/\s]+|[A-Za-z]:\\Users\\/;
 
 export function formatComment(kind, body, { lang = 'en', re = [] } = {}) {
@@ -164,7 +193,7 @@ export function formatComment(kind, body, { lang = 'en', re = [] } = {}) {
   if (kind === 'decision' ? !/^(screen|\d+(,\d+)*)$/.test(to) : to) {
     throw new Error('A decision needs --re with the ids of the answers (or "screen"); other kinds take no --re');
   }
-  const words = HEADINGS[/^ja\b/i.test(lang) ? 'ja' : 'en'];
+  const words = HEADINGS[langOf(lang)];
   const [title, hint] = words[kind];
   const head = [`<!-- banto:${kind}${to ? ` re=${to}` : ''} -->`, '> [!NOTE]', `> **${title}**${words.by}`, hint && `> ${hint}`];
   return `${head.filter(Boolean).join('\n')}\n\n${text}\n`;
@@ -331,6 +360,7 @@ async function main(argv) {
     allowPositionals: true,
     options: {
       repo: { type: 'string' }, re: { type: 'string' }, lang: { type: 'string' }, 'body-file': { type: 'string' },
+      decided: { type: 'string' }, received: { type: 'string' }, next: { type: 'string' },
       owner: { type: 'string' }, since: { type: 'string' }, seen: { type: 'string' }, once: { type: 'boolean' },
       interval: { type: 'string', default: '30' }, 'max-minutes': { type: 'string', default: '480' },
     },
@@ -338,9 +368,9 @@ async function main(argv) {
   const [command, kind, number] = positionals;
   if (command === 'post') {
     if (!/^\d+$/.test(number ?? '')) throw new Error('Usage: comments.mjs post question|decision|note NUMBER < body');
-    const text = values['body-file']
-      ? await readFile(values['body-file'], 'utf8')
-      : Buffer.concat(await process.stdin.toArray()).toString('utf8');
+    const text = kind === 'decision' ? decisionBody(values, values.lang)
+      : values['body-file'] ? await readFile(values['body-file'], 'utf8')
+        : Buffer.concat(await process.stdin.toArray()).toString('utf8');
     const body = formatComment(kind, text, { lang: values.lang, re: values.re?.split(',') });
     const made = JSON.parse(await ghRun(['api', `${base(values.repo)}/issues/${number}/comments`, '--input', '-'], { input: JSON.stringify({ body }) }));
     console.log(`${made.html_url} (id ${made.id})`);

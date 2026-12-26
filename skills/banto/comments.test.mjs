@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { decisionsOf, formatComment, markBefore, parseComment, pendingOf, report, watch } from './comments.mjs';
+import { decisionBody, decisionLines, decisionsOf, formatComment, markBefore, parseComment, pendingOf, report, watch } from './comments.mjs';
 
 const START = Date.parse('2026-01-02T00:00:00Z');
 const at = (minutes) => `${new Date(START + minutes * 60_000).toISOString().slice(0, 19)}Z`;
@@ -46,6 +46,17 @@ test('writing a comment always marks it, and refuses what should not be posted',
     ['other', 'x'], ['note', '  '], ['decision', 'x'], ['decision', 'x', { re: ['abc'] }], ['note', 'x', { re: ['1'] }],
     ['note', '<!-- banto:note -->\nx'], ['note', 'mail someone@example.com'], ['note', 'see /Users/someone/app'], ['note', 'see C:\\Users\\someone'],
   ]) assert.throws(() => formatComment(kind, body, options), `${kind} ${body}`);
+});
+
+test('a decision is written in a set form and read back, and older forms still give a line', () => {
+  for (const lang of ['en', 'ja']) {
+    const body = decisionBody({ decided: 'Use  numbers.\n', received: '1 (numbers)', next: 'model the data' }, lang);
+    assert.equal(body.split('\n')[0], 'Use numbers.');
+    assert.deepEqual(decisionLines(body), { decided: 'Use numbers.', received: '1 (numbers)' });
+  }
+  assert.throws(() => decisionBody({ decided: 'x', received: '1' }), /--next/);
+  assert.deepEqual(decisionLines('**\u53d7\u3051\u53d6\u3063\u305f\u7b54\u3048**: 1\n**\u6c7a\u3081\u305f\u65b9\u91dd**: hi\nmore'), { decided: 'hi', received: '1' });
+  assert.deepEqual(decisionLines('\nWritten by hand.\nMore text.'), { decided: 'Written by hand.', received: null });
 });
 
 test('an owner comment waits until a later decision names it', () => {
@@ -259,7 +270,7 @@ test('the report keeps comment text inside JSON and says what it may not do', ()
 test('the command line explains a wrong call and posts nothing', async () => {
   const script = fileURLToPath(new URL('./comments.mjs', import.meta.url));
   const call = (...args) => new Promise((ok) => execFile(process.execPath, [script, ...args], (e, out, err) => ok([e?.code, err])));
-  for (const args of [[], ['post', 'question', 'x'], ['watch', '--interval', '1'], ['watch', '--since', 'soon'], ['watch', '--nope']]) {
+  for (const args of [[], ['post', 'question', 'x'], ['post', 'decision', '1', '--re', '2'], ['watch', '--interval', '1'], ['watch', '--since', 'soon'], ['watch', '--nope']]) {
     const [code, message] = await call(...args);
     assert.equal(code, 2, args.join(' '));
     assert.ok(message.trim());
