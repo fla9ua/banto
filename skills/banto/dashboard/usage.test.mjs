@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { createCollector, createDashboard, listen, saveDirOf } from './server.mjs';
+import { createCollector, createDashboard, fixedOf, listen, saveDirOf } from './server.mjs';
 import { createUsageStore, fromFile } from './usage.mjs';
 
 const REPO = { repo: 'me/fake', repoId: 'R_fake' };
@@ -267,4 +267,9 @@ test('where to save: arguments, then the environment, then the home folder', () 
   assert.equal(saveDirOf({ 'save-dir': 'given' }, { BANTO_SAVE_DIR: 'kept', BANTO_NO_SAVE: '1' }), resolve('given'));
   assert.equal(saveDirOf({}, { BANTO_NO_SAVE: '1' }), null);
   assert.equal(saveDirOf({ 'no-save': true }, {}), null);
+  assert.equal(saveDirOf({}, { BANTO_HOME: 'mine' }), join(resolve('mine'), 'usage'));
+  // Naming only the folder leaves the choice to the settings.
+  assert.deepEqual([fixedOf({}, {}), fixedOf({}, { BANTO_SAVE_DIR: 'kept' })], [{}, {}]);
+  assert.deepEqual(fixedOf({ 'save-dir': 'given' }, { BANTO_NO_SAVE: '1' }), { save_numbers: true });
+  assert.deepEqual([fixedOf({ 'no-save': true }, {}), fixedOf({}, { BANTO_NO_SAVE: '1' })], [{ save_numbers: false }, { save_numbers: false }]);
 });

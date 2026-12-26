@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { addMainRow, createMainReader, mainUsageOf, newConversation } from './pm.mjs';
-import { createCollector } from './server.mjs';
+import { openSettings, change } from '../settings.mjs';
+import { createCollector, createDashboard } from './server.mjs';
 import { agentKey, createUsageStore } from './usage.mjs';
 
 const START = Date.parse('2026-01-01T00:00:00Z');
@@ -159,4 +160,51 @@ test('the share is apart from the agents, saved as numbers, and outlives the rec
   const gone = await collect();
   assert.deepEqual(gone.pm, first.pm);
   assert.deepEqual(gone.totals, first.totals);
+});
+
+test('turned off in the settings: not read, not shown, not written, and files from before stay', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'dash-pm-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const projectsDir = join(root, 'projects');
+  const saveDir = join(root, 'saved');
+  const home = join(root, 'home');
+  await mkdir(join(projectsDir, 'p', 's', 'subagents'), { recursive: true });
+  await writeFile(join(projectsDir, 'p', 's.jsonl'), ROWS.map(line).join(''));
+  await writeFile(join(projectsDir, 'p', 's', 'subagents', 'agent-aaa.jsonl'), line({ type: 'user', timestamp: at(1), message: { content: 'issue-1-work in me/fake' } }));
+  const run = async (cmd, args) => {
+    const a = args.join(' ');
+    if (cmd === 'git') return a.startsWith('worktree') ? 'worktree /nowhere\nbranch refs/heads/main\n' : 'issue-1-work\nmain\n';
+    if (a.startsWith('repo view')) return JSON.stringify({ id: 'R_fake', nameWithOwner: 'me/fake', visibility: 'PRIVATE', url: 'https://github.com/me/fake' });
+    return a.startsWith('api') ? '4000' : '[]';
+  };
+  const files = async () => (await readdir(saveDir).catch(() => [])).filter((n) => n.startsWith('pm-')).length;
+  const settings = openSettings(home);
+  const turn = (value) => settings.update((data) => change(data, { key: 'count_main', value, repo: { id: 'R_fake' } }));
+  const save = () => createDashboard({ repo: '/nowhere', run, projectsDir, saveDir, home }).finish();
+  turn(false);
+  await save();
+  assert.equal(await files(), 0);
+  turn(true);
+  await save();
+  assert.equal(await files(), 1);
+  turn(false);
+  await save();
+  assert.equal(await files(), 1);
+
+  let reads = 0;
+  const collector = (countsMain) => createCollector({ repo: '/nowhere', run, projectsDir, countsMain, readMain: async () => { reads++; return [['s', conversation()]]; } });
+  const off = collector(() => false);
+  await off.refreshGithub();
+  await off.refreshLocal();
+  assert.deepEqual([reads, off.snapshot().pm, off.snapshot().pmReading, off.snapshot().countingMain], [0, null, false, false]);
+  // Turned off while it was shown: gone at once.
+  let on = true;
+  const changing = collector(() => on);
+  await changing.refreshGithub();
+  await changing.refreshLocal();
+  assert.ok(changing.snapshot().pm);
+  on = false;
+  assert.equal(changing.snapshot().pm, null);
+  await changing.refreshLocal();
+  assert.deepEqual([reads, changing.snapshot().pm], [1, null]);
 });
