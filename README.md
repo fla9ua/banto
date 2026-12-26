@@ -1,4 +1,6 @@
-# issue-pm
+# Banto
+
+The name comes from the Japanese *banto* (番頭), the head clerk who runs a shop, hands out the work, and asks the owner only about the decisions that matter.
 
 A Claude Code plugin: Claude acts as product manager, runs development from a GitHub Issue dependency graph with parallel subagents, and shows progress on a local dashboard.
 
@@ -6,14 +8,21 @@ Requires Claude Code, Git, an authenticated [GitHub CLI](https://cli.github.com/
 
 ## Install
 
-From a local clone:
+From GitHub:
 
 ```sh
-git clone https://github.com/fla9ua/issue-pm.git
-claude plugin marketplace add ./issue-pm
-claude plugin install issue-pm@issue-pm
+claude plugin marketplace add fla9ua/banto
+claude plugin install banto@banto
 ```
 
-The skill is `/issue-pm:issue-pm`. Claude also uses it on its own when a request fits.
+Or from a local clone:
 
-To try it for one session without installing: `claude --plugin-dir ./issue-pm`
+```sh
+git clone https://github.com/fla9ua/banto.git
+claude plugin marketplace add ./banto
+claude plugin install banto@banto
+```
+
+The skill is `/banto:banto`. Claude also uses it on its own when a request fits.
+
+To try it for one session without installing: `claude --plugin-dir ./banto`

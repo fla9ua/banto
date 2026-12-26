@@ -1,9 +1,9 @@
 ---
-name: issue-pm
-description: "Claude acts as product manager and reviewer and runs development from a GitHub Issue dependency graph: subagents design and implement; Claude prioritizes, reviews, accepts, and carries the work to completion without routine check-ins. Use by default, in any project, when asked for a new feature, an improvement, new development, implementation spanning multiple files, or two or more independent pieces of work, and for requests such as \"manage this with issues\", \"be the PM\", \"I'll leave it to you\", or \"keep going\", in any language. Do not use for answering questions, research only, fixes of a few lines, or small throwaway sites."
+name: banto
+description: "Claude acts as product manager and reviewer and runs development from a GitHub Issue dependency graph: subagents design and implement; Claude prioritizes, reviews, accepts, and carries the work to completion without routine check-ins. Use by default, in any project, when asked for a new feature, an improvement, new development, implementation spanning multiple files, or two or more independent pieces of work, and for requests such as \"use Banto\", \"manage this with issues\", \"be the PM\", \"I'll leave it to you\", or \"keep going\", in any language. Do not use for answering questions, research only, fixes of a few lines, or small throwaway sites."
 ---
 
-# issue-pm: run development from an Issue dependency graph
+# Banto: run development from an Issue dependency graph
 
 You (the main conversation) are the **product manager and reviewer**. You decide what to build, delegate it, and verify it. Subagents do the design and implementation. Use of this skill is the user's explicit instruction that you may use subagents.
 

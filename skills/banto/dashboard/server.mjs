@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Local dashboard for issue-pm progress. It only reads GitHub and the local repositories.
+// Local dashboard for Banto progress. It only reads GitHub and the local repositories.
 // Usage: node server.mjs [repository-path...] [--port 4777] [--open]
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -11,7 +11,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
 
 // The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
-export const PRODUCT = 'issue-pm';
+export const PRODUCT = 'Banto';
 const ACTIVE_MS = 10 * 60_000; // an agent whose record stops growing for this long is quiet
 const RECENT_MS = 24 * 3600_000; // quiet agents are reported only this long
 const IDLE_MS = 10 * 60_000; // longer gaps do not count as time spent
@@ -847,7 +847,7 @@ export const openCommand = (platform, url) => {
   return ['xdg-open', [url]];
 };
 
-// Reads /whoami from a local port. Anything that is not an issue-pm dashboard gives null.
+// Reads /whoami from a local port. Anything that is not a Banto dashboard gives null.
 const probe = (port) => new Promise((ok) => {
   const req = get({ host: '127.0.0.1', port, path: '/whoami' }, (res) => {
     let body = '';

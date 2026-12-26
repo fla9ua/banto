@@ -1,10 +1,10 @@
 {
-  "name": "issue-pm",
-  "description": "The issue-pm plugin",
+  "name": "banto",
+  "description": "The Banto plugin",
   "owner": { "name": "fla9ua" },
   "plugins": [
     {
-      "name": "issue-pm",
+      "name": "banto",
       "source": "./",
       "description": "Run development from a GitHub Issue dependency graph with parallel subagents and a local dashboard."
     }
