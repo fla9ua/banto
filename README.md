@@ -134,16 +134,28 @@ The dashboard reads:
 - Issues, pull requests and repository visibility, through `gh`. The page shows the text of each issue's checklist items; shared pictures and text never include it.
 - Worktrees, branches, the latest commits and the number of uncommitted files, through `git`
 
-It listens on `127.0.0.1` only, never writes to GitHub or your repository, and collects no usage data. Its only network traffic of its own goes to GitHub through `gh`, which has [its own telemetry and opt-out](https://cli.github.com/telemetry). It has no login, so other users and programs on the same computer can open it.
+It listens on `127.0.0.1` only, never writes to GitHub or your repository, and collects no usage data. The one thing it writes is [the numbers it saves](#saved-numbers) on your computer. Its only network traffic of its own goes to GitHub through `gh`, which has [its own telemetry and opt-out](https://cli.github.com/telemetry). It has no login, so other users and programs on the same computer can open it.
 
 This is about the dashboard. The work itself runs in Claude Code, which sends what Claude reads to the model as usual.
+
+## Saved numbers
+
+Claude Code [deletes old records](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically), after 30 days by default. So that time and cost do not disappear with them, the dashboard saves the numbers of every agent tied to an issue.
+
+- **What**: one small JSON file per agent and repository: the repository's name and GitHub id, the issue number, the times of work, and for each response a hashed identifier, the model, token counts, the estimated amount and the date of the price list. Never the conversation, prompts, commands, descriptions, file names, paths, branch names or email addresses.
+- **Where**: `~/.banto/usage/`. Change it with `--save-dir DIR` or the `BANTO_SAVE_DIR` environment variable. Only you can read the folder and files that Banto creates (modes 0700 and 0600; Windows does not apply these, so there the folder's own permissions count).
+- **When**: while the dashboard runs, whether or not a page is open. Records that still exist are taken in when it starts, so **run it once before they are deleted** to keep past work. Work whose record is deleted before the dashboard ever sees it is lost.
+- **Amounts** keep the price in the list on the day Banto first saved them; a later price change does not alter saved work. Work imported later is priced on the day of the import.
+- **What is not kept**: the work history (the steps of each agent) goes when the record goes. A renamed repository keeps its numbers.
+- **Turn it off** with `--no-save`, or set `BANTO_NO_SAVE=1` (for example under `env` in Claude Code's settings, so that it also applies when Claude starts the dashboard). Then nothing is written there or read from there.
+- **Delete** them by stopping the dashboard and removing the folder (`rm -r ~/.banto`). While records still exist, a running dashboard saves them again.
 
 ## Limitations
 
 - Claude Code's session records are **not an official format**. A Claude Code update can stop the agent view from working, and **no support or fix is promised**. Issues and pull requests keep updating.
 - Costs are **estimates** from API list prices (checked 2026-12-26), not your bill and not what a subscription charges. They cover only subagents tied to an issue, not the main conversation. Models not in the price table show "Price unknown".
 - Several subagents run at once, so you **use much more of your plan or API budget** than in a single conversation.
-- Banto stores no data of its own: each time it starts, it builds the screen from GitHub, git and Claude Code's records, so stopping it loses nothing. Claude Code, however, [deletes old records](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically), after 30 days by default. History, time and cost older than that disappear; raise `cleanupPeriodDays` in Claude Code's settings to keep them longer.
+- The screen is built from GitHub, git, Claude Code's records and [the saved numbers](#saved-numbers). Claude Code deletes records after 30 days by default, and the work history goes with them; raise `cleanupPeriodDays` in Claude Code's settings to keep it longer.
 - The dashboard loads up to 200 issues and 50 pull requests, and ties an agent to an issue through the branch name `issue-NUMBER-name`.
 - Checked: install and removal on macOS; the dashboard in Chromium-based browsers; automated tests on Linux, Windows and macOS in CI. Not checked: Safari, Firefox, the dashboard on a real Windows or Linux desktop, the system share menu on a phone, and GitHub Enterprise.
 
@@ -156,7 +168,7 @@ claude plugin uninstall banto@banto
 claude plugin marketplace remove banto
 ```
 
-Claude Code may keep a cached copy in `~/.claude/plugins/cache/banto`; you can delete that folder. Issues, pull requests, branches and worktrees made while working stay where they are. To keep the plugin but turn it off, run `claude plugin disable banto@banto`.
+The saved numbers stay in `~/.banto/` (or the folder you chose); delete it if you no longer want them. Claude Code may keep a cached copy in `~/.claude/plugins/cache/banto`; you can delete that folder. Issues, pull requests, branches and worktrees made while working stay where they are. To keep the plugin but turn it off, run `claude plugin disable banto@banto`.
 
 ## License
 

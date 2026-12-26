@@ -274,7 +274,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
       <section><h2 data-i18n="agentsTitle"></h2><ul id="agents"></ul><p class="note s-owner" id="records" hidden></p><p class="muted" id="noAgents" data-i18n="noAgents"></p></section>
     </div>
     <section><h2 data-i18n="recent"></h2><ul id="activity" class="rows"></ul><details id="activityMore" hidden><summary></summary><ul id="activityRest" class="rows"></ul></details><p class="muted" id="noActivity" data-i18n="noActivity"></p></section>
-    <section><h2 data-i18n="totalsTitle"></h2><div id="totals"></div><details id="totalsMore" hidden><summary data-i18n="breakdown"></summary><div id="totalsDetail"></div></details></section>
+    <section><h2 data-i18n="totalsTitle"></h2><p class="note s-owner" id="saveFailed" hidden></p><div id="totals"></div><details id="totalsMore" hidden><summary data-i18n="breakdown"></summary><div id="totalsDetail"></div></details></section>
   </aside>
   <div id="detail" role="dialog" data-i18n-label="detail" hidden>
     <div class="head"><span id="detailStatus"></span><span class="head-actions"><a id="detailLink" class="btn" target="_blank" rel="noopener noreferrer"></a><button id="close" class="btn" type="button"><span data-i18n="close"></span></button></span></div>
@@ -403,6 +403,7 @@ const MESSAGES = {
     unpriced: 'Price unknown',
     partly: 'unknown prices not included',
     costNote: (date) => `Estimated at API list prices as of ${date}. Not what a subscription bills you.`,
+    savedCostNote: (date) => `Estimated at API list prices (checked ${date}). Saved work keeps the price of the day Banto first recorded it. Not what a subscription bills you.`,
     checksLabel: 'Acceptance criteria: ',
     checks: (done, total) => `${done}/${total}`,
     quiet: 'Quiet',
@@ -451,6 +452,8 @@ const MESSAGES = {
     openIssue: (n) => `Open issue #${n}`,
     historyLoading: 'Loading.',
     historyFailed: 'Could not load the history.',
+    historyNotKept: 'The work history is no longer available (only the numbers were saved).',
+    saveFailed: 'Can’t save or read the saved numbers. Check the folder’s permissions and free space.',
     notifyBlocked: 'Allow notifications for this page in your browser settings',
     notifyDenied: 'Notifications blocked',
     notifyOn: 'Notifications on (click to stop)',
@@ -584,6 +587,7 @@ const MESSAGES = {
     unpriced: '単価が不明',
     partly: '単価が不明な分を除く',
     costNote: (date) => `APIの標準料金(${date}時点)に換算した目安です。定額プランの請求額ではありません。`,
+    savedCostNote: (date) => `APIの標準料金(${date}確認)に換算した目安です。保存した分は、Bantoが最初に記録した日の単価のままです。定額プランの請求額ではありません。`,
     checksLabel: '',
     checks: (done, total) => `条件 ${done}/${total}`,
     quiet: '動きなし',
@@ -632,6 +636,8 @@ const MESSAGES = {
     openIssue: (n) => `Issue #${n} を開く`,
     historyLoading: '読み込んでいます。',
     historyFailed: '履歴を取得できませんでした。',
+    historyNotKept: '作業履歴は残っていません(数字だけ保存しています)。',
+    saveFailed: '数字の保存か読み込みができません。保存先の権限と空き容量を確認してください。',
     notifyBlocked: 'ブラウザの設定で、このページの通知を許可すると使えます',
     notifyDenied: '通知は拒否されています',
     notifyOn: '通知はオン(押すと止める)',
@@ -852,7 +858,7 @@ function amount(n) {
 const usd = (value) => (value > 0 && value < 0.01 ? '<$0.01'
   : `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const costText = (cost, unpriced) => (cost === null ? t.unpriced : `${usd(cost)}${unpriced ? ` (${t.partly})` : ''}`);
-const costNote = () => el('p', 'note muted', t.costNote(state.pricesChecked));
+const costNote = () => el('p', 'note muted', (state.saving ? t.savedCostNote : t.costNote)(state.pricesChecked));
 const tokens = (models) => el('ul', 'tokens', ...models.map((m) => el('li', '',
   el('span', 'model', el('span', '', m.model), el('strong', 'num', costText(m.cost))),
   el('dl', '', el('dt', '', t.input), amount(m.input), el('dt', '', t.output), amount(m.output),
@@ -1230,6 +1236,8 @@ function renderSide() {
     li.textContent = t.next[kind](ids.length ? t.refs(ids) : '', ids, then?.length ? t.refs(then) : '');
   });
 
+  $('saveFailed').hidden = !state.saveFailed;
+  $('saveFailed').textContent = state.saveFailed ? t.saveFailed : '';
   const sum = state.totals;
   swap($('totals'), [sum, state.records], () => (sum ? [
     el('dl', 'facts two',
@@ -1387,9 +1395,9 @@ async function loadHistory(i) {
   try {
     const res = await fetch(`/history?repo=${REPO}&n=${i.n}`);
     if (!res.ok) throw new Error();
-    const { total, entries } = await res.json();
+    const { total, entries, saved } = await res.json();
     if (historyFor !== want) return;
-    showHistory(total, entries);
+    showHistory(total, entries, saved);
   } catch {
     if (historyFor === want) {
       historyFor = `${i.n} `;
@@ -1399,8 +1407,8 @@ async function loadHistory(i) {
   }
 }
 // Newest first: the latest few, and the rest behind "show all".
-function showHistory(total, entries) {
-  $('historyNote').textContent = !total ? noRecords() : total > entries.length ? t.historyLatest(entries.length, total) : '';
+function showHistory(total, entries, saved) {
+  $('historyNote').textContent = !total ? (saved ? t.historyNotKept : noRecords()) : total > entries.length ? t.historyLatest(entries.length, total) : '';
   $('historyNote').hidden = !$('historyNote').textContent;
   // Keys count from the oldest, so that entries keep theirs as new ones arrive.
   const seen = new Map();

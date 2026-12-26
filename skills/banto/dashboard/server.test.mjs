@@ -464,7 +464,8 @@ test('starting the server serves the page, and a second start reuses it', { time
   const free = createDashboard({ repos: ['/x'] }).server;
   const port = await listen(free, 0);
   await new Promise((ok) => free.close(ok));
-  const env = { ...process.env, LANG: 'C', LC_ALL: '', LC_MESSAGES: '' };
+  // Never the real ~/.banto.
+  const env = { ...process.env, LANG: 'C', LC_ALL: '', LC_MESSAGES: '', BANTO_SAVE_DIR: join(repo, 'saved'), BANTO_NO_SAVE: '' };
   const child = spawn(process.execPath, [SERVER, repo, '--port', String(port)], { env });
   t.after(async () => {
     const exited = new Promise((ok) => child.once('exit', ok));
