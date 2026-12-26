@@ -3,6 +3,7 @@ import { IDLE_MS, RECORD_CHARS, HISTORY_PER_AGENT, CHUNK_BYTES, LINE_LIMIT, HEAD
 import { clip, issueOfBranch, pathAt, slashes, matchIssue } from './judge.mjs';
 import { addUsage, contextOf } from './usage.mjs';
 import { limitOfRow, isReply } from './quota.mjs';
+import { newCommands, noteCall, noteResult, repeatedFailures } from './stuck.mjs';
 import { open, readdir, stat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -39,7 +40,7 @@ export function kindOfTool(name) {
 
 // What is accumulated for one agent as its record grows.
 export const newRecord = () => ({
-  model: null, activity: null, history: [], open: new Map(), usage: new Map(), spans: [], record: [], recordChars: 0, context: null, ended: false, handback: false, rows: 0, replies: 0, limit: null, repliedAt: 0,
+  model: null, activity: null, history: [], open: new Map(), usage: new Map(), spans: [], record: [], recordChars: 0, context: null, ended: false, handback: false, rows: 0, replies: 0, limit: null, repliedAt: 0, commands: newCommands(),
 });
 
 export function addRow(acc, row) {
@@ -72,6 +73,7 @@ export function addRow(acc, row) {
       const step = acc.open.get(block.tool_use_id);
       if (step && Number.isFinite(at)) step.end = Math.max(at, step.at);
       acc.open.delete(block.tool_use_id);
+      noteResult(acc.commands, block.tool_use_id, block.is_error === true);
     }
     const text = typeof m.content === 'string' ? m.content : blocks.find((b) => b?.type === 'text')?.text;
     // The result after a report, or an interruption mark, ends it. A new instruction resumes it.
@@ -105,6 +107,7 @@ export function addRow(acc, row) {
     const step = { at, text, kind: kindOfTool(call.name) };
     acc.history.push(step);
     if (typeof call.id !== 'string') continue;
+    if (call.name === 'Bash' || call.name === 'PowerShell') noteCall(acc.commands, call.id, call.input?.command);
     // Calls that never get a result are dropped, oldest first.
     acc.open.set(call.id, step);
     if (acc.open.size > HISTORY_PER_AGENT) acc.open.delete(acc.open.keys().next().value);
@@ -215,6 +218,7 @@ export function createAgentReader(projectsDir) {
               id: name.slice(0, -6), issue, model: acc.model ?? meta?.model ?? null, activity: acc.activity,
               lastAt: Math.round(info.mtimeMs), ended: !acc.limit && (finished || acc.ended),
               limit: acc.limit, repliedAt: acc.repliedAt,
+              open: acc.open.size > 0, failures: repeatedFailures(acc.commands),
               spans: acc.spans, usage: acc.usage, history: acc.history, context: acc.context,
             });
           } catch (e) {

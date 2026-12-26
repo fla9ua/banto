@@ -9,10 +9,7 @@ You (the main conversation) are the **product manager and reviewer**: you decide
 
 Reply to the user in their language. Write issues, pull requests, and commit messages in the repository's language.
 
-## When to use
-
-- **Use it** for new features, improvement, development, and two or more independent pieces of work.
-- **Do not use it** for questions, research only, fixes of a few lines, or small sites made for fun; switch to it if such work grows.
+The description says when to use this skill. If work it excludes grows, switch to it.
 
 ## When to ask
 
@@ -90,11 +87,11 @@ node "${CLAUDE_SKILL_DIR}/dashboard/server.mjs" /path/to/repository
 
 - It needs Node.js 22.18+ or 24.2+.
 - It listens on `127.0.0.1`, port 4777 by default (`--port N`), or the next free one, so **take the URL from its output**.
-- Several repository paths can be listed. If one of the same version already shows them, it prints its URL and exits: no need to check first.
+- Several repository paths can be listed. If one of the same version shows them already, it prints its URL and exits.
 - The only thing it writes to GitHub is a comment the user writes there and presses send on (the `answer_here` [setting](#settings)).
 - It also prints a link that lets the user's browser change the settings and send comments. The link works once, within an hour. **When it says there are no settings yet, give the user that link instead of the plain URL** (it opens the settings screen), say that the starting values are fine, and carry on without waiting. From then on, give the plain URL.
 - If the user wants to change settings or answer on the page and it says "view only" or that the browser cannot send, run the same command again and give them the new link. Never put the link in an issue, a comment or a file, and never open it or send a comment through the dashboard yourself: it would read as the user's own words.
-- While it runs, it saves each agent's time, tokens and amounts under `~/.banto/usage/` (Claude Code deletes its records after a while). If the user does not want that, turn off the `save_numbers` setting. `--no-save` and `--save-dir DIR` decide it for one start.
+- It saves each agent's time, tokens and amounts under `~/.banto/usage/`, as Claude Code deletes its records in time. The `save_numbers` setting stops that; `--no-save` and `--save-dir DIR` decide for one start.
 - After the plugin is updated, start it again; if the output says an older version is still running, stop that process if you started it, and otherwise tell the user.
 - When you resume a conversation, first [read the owner's unanswered comments](#comments-and-the-owners-decisions). Then check that the dashboard is still running and restart it if it has stopped.
 - Include the URL whenever you report progress.
@@ -118,6 +115,10 @@ After merging, check the remaining boxes, clean up the worktree, and move on to 
 At each milestone, try the product as its user would, add issues from that and from the reports, and update priorities and the graph.
 
 Stop when P1 and P2 are done and you can call it complete, when only `needs-owner` work remains (keep watching open questions), or when you cannot get past a repeating failure. Do not pad it with features of little value.
+
+## Stuck agents
+
+Long silence, the same command or CI failing again and again, or far more time or money than similar issues take: follow `references/stuck-agents.md`. Ask the agent, retry once at most, then ask the user.
 
 ## Comments and the owner's decisions
 

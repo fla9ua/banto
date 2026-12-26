@@ -344,13 +344,13 @@ test('stalled agents and what gets announced', () => {
     ],
     prs: [{ number: 20, title: 'p', state: 'OPEN', headRefName: 'issue-7-x', headRefOid: 'abc', statusCheckRollup: [{ __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }], url: 'u' }],
     agents: [
-      agent('stalled', 1, 15), agent('ended', 2, 15, { ended: true }), agent('old', 3, 30, { spans: [[NOW - 90 * 60_000, NOW - 30 * 60_000]] }),
-      agent('new', 3, 1, { spans: [[NOW - 5 * 60_000, NOW]] }), agent('closed', 4, 15), agent('ancient', 2, 25 * 60),
+      agent('stalled', 1, 35), agent('ended', 2, 35, { ended: true }), agent('old', 3, 35, { spans: [[NOW - 90 * 60_000, NOW - 30 * 60_000]] }),
+      agent('new', 3, 1, { spans: [[NOW - 5 * 60_000, NOW]] }), agent('closed', 4, 35), agent('ancient', 2, 25 * 60),
     ],
   });
   assert.deepEqual(state.agents.map((a) => [a.id, a.stalled]), [['new', false], ['stalled', true]]);
   assert.equal(state.issues[0].status, 'working'); // stalled work is still not offered as ready
-  assert.deepEqual(state.alerts.map((a) => a.key), ['owner:5', 'ci:20:abc', 'stall:stalled']);
+  assert.deepEqual(state.alerts.map((a) => a.key), ['owner:5', 'ci:20:abc', 'stall:stalled:quiet']);
   assert.ok(!JSON.stringify(state).includes('spans'));
 });
 
@@ -610,13 +610,13 @@ test('cost: repeated rows count once, suffixes are ignored, unknown models are l
 
 const source = async (name) => (await readFile(new URL(name, import.meta.url), 'utf8')).replace(/\r\n?/g, '\n');
 // The server's own parts, which also hold the terminal messages and the words the page looks up.
-const SERVER_PARTS = ['config.mjs', 'judge.mjs', 'prices.mjs', 'state.mjs', 'records.mjs', 'collect.mjs', 'http.mjs', 'served.mjs', 'server.mjs'];
+const SERVER_PARTS = ['config.mjs', 'judge.mjs', 'prices.mjs', 'state.mjs', 'stuck.mjs', 'records.mjs', 'collect.mjs', 'http.mjs', 'served.mjs', 'server.mjs'];
 // The page's files one after another, and the server's.
 const sources = async (names) => (await Promise.all(names.map((name) => source(`./${name}`)))).join('\n');
 const pageSource = () => sources(PAGE_FILES);
 // A block between markers, without the module's "export" words.
 const block = async (file, name) => new RegExp(`// ${name}:start\n([\\s\\S]*?)// ${name}:end`).exec(await source(file))[1].replace(/^export /gm, '');
-const messageBlocks = async () => `${await block('./page/en.js', 'messages')}${await block('./page/ja.js', 'messages')}const MESSAGES = { en, ja };\n`;
+const messageBlocks = async () => `${(await Promise.all(['en-dialogs', 'en', 'ja-dialogs', 'ja'].map((f) => block(`./page/${f}.js`, 'messages')))).join('')}const MESSAGES = { en, ja };\n`;
 const pageMessages = async () => new Function('PRODUCT', `${await messageBlocks()}return MESSAGES;`)(PRODUCT);
 // Every leaf as "path type", so that a missing or differently shaped entry shows up.
 const shape = (value, path = '') => (value !== null && typeof value === 'object'

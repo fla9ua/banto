@@ -1,5 +1,6 @@
 // Browser notifications.
 import { $, icon } from './base.js';
+import { stuckText } from './format.js';
 import { preference, t } from './language.js';
 import { state } from './main.js';
 import { hitText } from './quota.js';
@@ -42,7 +43,7 @@ export function notifyNew() {
     if (seenAlerts.has(a.key)) continue;
     seenAlerts.add(a.key);
     if (!notifying()) continue;
-    const body = a.kind === 'limit' ? hitText(a) : a.kind === 'owner' ? `#${a.n} ${a.title}` : a.kind === 'ci' ? t.alertCi(a.n, a.pr) : t.alertStall(a.n);
+    const body = a.kind === 'limit' ? hitText(a) : a.kind === 'owner' ? `#${a.n} ${a.title}` : a.kind === 'ci' ? t.alertCi(a.n, a.pr) : t.alertStall(a.n, stuckText(a.stuck));
     show(t.alert[a.kind], body, a.key);
   }
   // Said once, when the last limit is lifted (not when the display is turned off).

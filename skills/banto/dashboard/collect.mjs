@@ -7,6 +7,7 @@ import { clip, parseWorktrees, issueOfBranch, slashes } from './judge.mjs';
 import { createMainReader, mainUsageOf, mainLimitsOf } from './pm.mjs';
 import { usageOf, costOf, costPartsOf, PRICES_CHECKED } from './prices.mjs';
 import { createAgentReader } from './records.mjs';
+import { quietAfter, trackCi } from './stuck.mjs';
 import { shares, buildState } from './state.mjs';
 import { countsArgs, parseCounts, isDone, buildTotals } from './totals.mjs';
 import { REPO_ID, agentKey } from './usage.mjs';
@@ -43,6 +44,8 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   let olderMark; // not looked for yet
   let commentsAt = 0;
   const matched = new Map();
+  const ciFailed = new Map(); // pull request -> the commits CI has failed on in a row
+  let ciRepeats = new Set();
   const saving = () => !!store && saves(github.id);
   let ready = false;
   const github = { issues: [], prs: [], at: null, error: null, id: null, name: null, url: null, public: false, remaining: null };
@@ -114,6 +117,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
       const issues = JSON.parse(await run('gh', ['issue', 'list', '--state', 'all', '--limit', String(ISSUE_LIMIT), '--json', ISSUE_FIELDS], repo));
       const prs = JSON.parse(await run('gh', ['pr', 'list', '--state', 'all', '--limit', '50', '--json', PR_FIELDS], repo));
       Object.assign(github, { issues, prs, at: Date.now() });
+      ciRepeats = trackCi(ciFailed, prs);
       await refreshComments();
       github.error = null;
     } catch (e) {
@@ -188,7 +192,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   function history(n) {
     const all = local.agents.filter((a) => a.issue === n)
       .flatMap((a) => {
-        const running = !a.ended && !a.limit && Date.now() - a.lastAt < ACTIVE_MS;
+        const running = !a.ended && !a.limit && Date.now() - a.lastAt < quietAfter(a);
         return (a.history ?? []).map(({ at, end, text, kind }) => ({
           at, ...(end !== undefined ? { end } : running && { running }), text, kind, model: a.model,
         }));
@@ -244,7 +248,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     saving: saving(),
     saveFailed: saving() && store.failed(),
     countingMain: countsMain(github.id),
-    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), pmContext: countsMain(github.id) ? mainContext : null, comments: [...comments.values()], olderMark, readsComments: readsComments(github.id),
+    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, ciRepeats, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), pmContext: countsMain(github.id) ? mainContext : null, comments: [...comments.values()], olderMark, readsComments: readsComments(github.id),
       mainLimits: countsMain(github.id) ? mainLimits : [],
       showLimits: showsLimits(github.id) }),
   });

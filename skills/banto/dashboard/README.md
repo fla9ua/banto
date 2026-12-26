@@ -11,6 +11,7 @@ Node's standard library only, no build step. Open only the file you need.
 | `http.mjs` | Requests, response headers and CSP, saving while no page is open |
 | `collect.mjs` | Collecting from GitHub, git and the records; history, totals, sending a comment |
 | `state.mjs` | The state the page shows: next steps, activity, exchanges, stacks |
+| `stuck.mjs` | Whether a running agent looks stuck, and why |
 | `judge.mjs` | Pure judgements: issues, acceptance criteria, status, worktrees, briefs |
 | `records.mjs` | Reading agent records |
 | `pm.mjs` | The main conversation's share |
@@ -29,6 +30,7 @@ Node's standard library only, no build step. Open only the file you need.
 | `base.css` | Colors, header, graph, cards, lists |
 | `panels.css` | Detail pane, summary, share, settings, narrow screens |
 | `en.js`, `ja.js`, `messages.js` | Words in English and Japanese |
+| `en-dialogs.js`, `ja-dialogs.js` | Words of the summary, sharing and settings dialogs |
 | `product.js`, `language.js` | Product name, chosen language |
 | `base.js`, `icons.js`, `format.js` | DOM helpers, icons, times and amounts |
 | `main.js` | Startup, event stream, drawing the whole screen |

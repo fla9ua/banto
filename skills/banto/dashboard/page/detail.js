@@ -117,8 +117,8 @@ export function renderDetail() {
     const pr = i.pr && external(i.pr.url, `PR #${i.pr.n} ${i.pr.title}`);
     if (pr) pr.dataset.key = 'pr';
     return [
-      ...working.map((a) => el('div', a.stalled || a.limited ? 'work stalled' : 'work',
-        ...workParts(a, a.limited ? mark('alert', t.limit.waiting, 's-owner') : a.stalled ? mark('alert', t.quiet, 's-owner') : statusMark('working')))),
+      ...working.map((a) => el('div', a.stalled || a.limited || a.stuck ? 'work stalled' : 'work',
+        ...workParts(a, a.limited ? mark('alert', t.limit.waiting, 's-owner') : a.stuck ? mark('alert', t.why[a.stuck.why], 's-owner') : a.stalled ? mark('alert', t.quiet, 's-owner') : statusMark('working')))),
       pr ? el('p', '', ciMark(i.pr.ci), i.pr.draft ? ` ${t.draft}` : null, el('br'), pr) : null,
     ];
   });
