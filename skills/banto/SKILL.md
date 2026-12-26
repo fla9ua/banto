@@ -135,7 +135,23 @@ Kinds are `question`, `note`, `decision` (your reply, below) and `review` (handi
 
 **The dashboard shows one line of each comment**, so make the first line say it all.
 
-**Asking.** One question per comment, and at most one open question on an issue, so that an answer of "1" is never ambiguous. Label the issue `needs-owner`. The body: the question on the first line, numbered choices, the one you recommend and why, and what cannot go on without an answer. Keep working on everything that does not depend on it.
+**Asking.** Do not ask what you can decide yourself. Ask for a decision; work the user has to do by hand (sign up, pay, check on a phone) is not a question, so keep the two apart. One question per comment, and at most one open question on an issue, so that an answer of "1" is never ambiguous. The user answers from the dashboard without opening GitHub, so the comment has to stand on its own, in one form:
+
+```sh
+node "${CLAUDE_SKILL_DIR}/comments.mjs" post question 12 --lang ja --recommend 1 \
+  --why '(why that choice)' --need '(by when you need it, and what waits without an answer)' <<'EOF'
+(the question, on one line that makes sense by itself)
+
+(the background, a few short lines)
+
+1. (name): (what happens if this is chosen)
+2. (name): (what happens if this is chosen)
+EOF
+```
+
+`--recommend`, `--why` and `--need` add the closing headings; do not write them in the body. For a question without choices, give `--open` instead of `--recommend` and `--why`. Nothing is posted when a part is missing. Keep working on everything that does not depend on the answer.
+
+**`needs-owner`.** Whenever you add the label, also post a question, or, for work by hand, put a section `## What I need from you` (in Japanese `## お願いしたいこと`) at the top of the issue's body, listing each thing to do.
 
 **Waiting.** While a question is open, run this in the background, one per repository (run the watch for another repository with `--repo OWNER/NAME`). It ends when the owner has commented, and its ending brings you back. It waits up to 8 hours; if it ends with nothing new and a question is still open, start it again. It runs only while this session does; to stop it, stop the background task.
 

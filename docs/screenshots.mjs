@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decisionBody, formatComment } from '../skills/banto/comments.mjs';
+import { decisionBody, formatComment, questionBody } from '../skills/banto/comments.mjs';
 import { createDashboard, listen } from '../skills/banto/dashboard/server.mjs';
 
 const { chromium } = createRequire(join(process.cwd(), 'package.json'))('@playwright/test');
@@ -90,13 +90,16 @@ const COMMENTS = [
     { decided: '分量は数値と単位で持ちます。', received: '1(数値と単位)', next: 'データ構造を決める' }],
   [5, 'question', 40, 'Should search show recipes you lack an ingredient for?\n\n1. No\n2. Yes, marked as missing', '材料が足りないレシピも、検索に出しますか。\n\n1. 出さない\n2. 不足と分かるように出す'],
   [5, null, 4, '2, but list them last.', '2でお願いします。ただし後ろに並べてください。'],
-  [10, 'question', 25, 'Which domain name should the site use?\n\n1. A short name\n2. A descriptive name\n\nRecommended: 1. The preview site (#11) waits for this.',
-    'サイトのドメイン名はどちらにしますか。\n\n1. 短い名前\n2. 内容が分かる名前\n\nおすすめ: 1。プレビュー版の公開(#11)がこの答えを待っています。'],
+  [10, 'question', 25,
+    { body: 'Which domain name should the site use?\n\nThe preview site needs an address.\n\n1. A short name: easy to type, but says little\n2. A descriptive name: says what the site is, but is long', recommend: '1', why: 'People will type it on a phone.', need: 'Before the preview site (#11) is published' },
+    { body: 'サイトのドメイン名はどちらにしますか。\n\nプレビュー版を公開するのに、アドレスが必要です。\n\n1. 短い名前: 入力しやすいが、内容は伝わりにくい\n2. 内容が分かる名前: 何のサイトか分かるが、長い', recommend: '1', why: 'スマートフォンで入力する人が多いためです。', need: 'プレビュー版(#11)を公開するまで' }],
 ];
 
 function fakeComments(lang) {
   return COMMENTS.map(([n, kind, ago, en, ja], i) => {
-    const text = lang === 'ja' ? ja : en;
+    const said = lang === 'ja' ? ja : en;
+    // A question in the form post question writes.
+    const text = said?.recommend ? questionBody(said.body, said, lang) : said;
     return {
       id: 100 + i, created_at: iso(ago), updated_at: iso(ago), user: { login: 'cook' },
       issue_url: `https://api.github.com/repos/example/recipes/issues/${n}`, html_url: `${link(n)}#issuecomment-${100 + i}`,

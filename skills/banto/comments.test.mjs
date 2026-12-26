@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { decisionBody, decisionLines, decisionsOf, formatComment, markBefore, parseComment, pendingOf, report, reviewBody, reviewsOf, watch } from './comments.mjs';
+import { decisionBody, decisionLines, decisionsOf, formatComment, markBefore, parseComment, pendingOf, questionBody, questionParts, report, reviewBody, reviewsOf, watch } from './comments.mjs';
 
 const START = Date.parse('2026-01-02T00:00:00Z');
 const at = (minutes) => `${new Date(START + minutes * 60_000).toISOString().slice(0, 19)}Z`;
@@ -52,11 +52,11 @@ test('a decision is written in a set form and read back, and older forms still g
   for (const lang of ['en', 'ja']) {
     const body = decisionBody({ decided: 'Use  numbers.\n', received: '1 (numbers)', next: 'model the data' }, lang);
     assert.equal(body.split('\n')[0], 'Use numbers.');
-    assert.deepEqual(decisionLines(body), { decided: 'Use numbers.', received: '1 (numbers)' });
+    assert.deepEqual(decisionLines(body), { decided: 'Use numbers.', received: '1 (numbers)', next: 'model the data' });
   }
   assert.throws(() => decisionBody({ decided: 'x', received: '1' }), /--next/);
-  assert.deepEqual(decisionLines('**\u53d7\u3051\u53d6\u3063\u305f\u7b54\u3048**: 1\n**\u6c7a\u3081\u305f\u65b9\u91dd**: hi\nmore'), { decided: 'hi', received: '1' });
-  assert.deepEqual(decisionLines('\nWritten by hand.\nMore text.'), { decided: 'Written by hand.', received: null });
+  assert.deepEqual(decisionLines('**\u53d7\u3051\u53d6\u3063\u305f\u7b54\u3048**: 1\n**\u6c7a\u3081\u305f\u65b9\u91dd**: hi\nmore'), { decided: 'hi', received: '1', next: null });
+  assert.deepEqual(decisionLines('\nWritten by hand.\nMore text.'), { decided: 'Written by hand.', received: null, next: null });
 });
 
 test('an owner comment waits until a later decision names it', () => {
@@ -81,6 +81,33 @@ test('an owner comment waits until a later decision names it', () => {
   assert.deepEqual(ids(pendingOf(parse(replied), cutoff, new Set([4, 7])).owner), [1, 3, 5]);
   // Anything newer than the cutoff counts, in any thread.
   assert.deepEqual(ids(pendingOf(parse([...list, raw(8, 7, 'me', 'new', 5)]), cutoff).owner), [3, 8]);
+});
+
+test('a question is written in one form and read back, in either language', () => {
+  const body = 'Which one?\n\nServings are scaled.\n\n1. Numbers: they can be scaled\n2. Text\uff1akept as written, see https://example.com';
+  for (const lang of ['en', 'ja']) {
+    const made = questionBody(body, { recommend: '1', why: 'Scaling\nworks', need: 'Before #4' }, lang);
+    const parts = questionParts(made);
+    assert.deepEqual([parts.question, parts.background, parts.recommend, parts.why, parts.need],
+      ['Which one?', 'Servings are scaled.', 1, 'Scaling works', 'Before #4']);
+    assert.deepEqual(parts.choices.map((c) => c.text), ['Numbers: they can be scaled', 'Text\uff1akept as written, see https://example.com']);
+  }
+  const open = questionParts(questionBody('What name?\nTaken:\n1. a\n2. b', { need: 'now', open: true }));
+  assert.deepEqual([open.choices, open.recommend, open.need], [[], null, 'now']);
+  assert.match(open.background, /1\. a/);
+});
+
+test('a question that misses something is refused with all of it named', () => {
+  assert.throws(() => questionBody('Which?\n1. a\n2. b: c', {}), (e) => ['background', 'choice 1', '--recommend', '--why', '--need'].every((w) => e.message.includes(w)));
+  assert.throws(() => questionBody('Which?\nwhy\n1. a: b', { recommend: '1', why: 'w', need: 'n' }), /numbered choices/);
+  assert.throws(() => questionBody('Which?\nwhy\n1. a: b\n2. c: d', { recommend: '3', why: 'w', need: 'n' }), /--recommend/);
+  assert.throws(() => questionBody('Which?\nwhy', { recommend: '1', need: 'n', open: true }), /--open/);
+});
+
+test('an older question keeps the rest of its body as background', () => {
+  const parts = questionParts('Which?\n\nSome context.\n\n1. a\n2. b\n\nRecommended: 1.');
+  assert.deepEqual([parts.formed, parts.question, parts.background, parts.choices.map((c) => c.text), parts.recommend],
+    [false, 'Which?', 'Some context.\n\nRecommended: 1.', ['a', 'b'], null]);
 });
 
 test('questions, answers and replies become records', () => {
