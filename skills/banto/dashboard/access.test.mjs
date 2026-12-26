@@ -227,3 +227,17 @@ test('the settings screen gets the user\'s own rules, only when it asks, as they
   const { body } = await ask(port, '/settings');
   assert.deepEqual(body.rules, [{ from: 'user', status: 'on', text: '<b>Ask</b> first.' }]);
 });
+
+test('a request that is cut off or fails does not end the server', async (t) => {
+  const { port, settings } = await start(t, { home: await temp(t) });
+  await new Promise((ok) => {
+    const req = request({ port, host: '127.0.0.1', path: '/unlock', method: 'POST', agent: false, headers: { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json', 'content-length': 50 } });
+    req.on('error', () => {}).on('close', ok);
+    req.write('{"a"', () => setTimeout(() => req.destroy(), 50));
+  });
+  await new Promise((ok) => setTimeout(ok, 100));
+  assert.equal((await ask(port, '/whoami')).status, 200);
+  settings.read = () => { throw new Error('secret path'); };
+  assert.deepEqual(await ask(port, '/settings'), { status: 500, body: 'failed' });
+  assert.equal((await ask(port, '/whoami')).status, 200);
+});
