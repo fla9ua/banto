@@ -51,6 +51,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   let localBranches = [];
   let main = []; // the main conversations' share, from the last finished read
   let mainScan = null;
+  let mainContext = null; // the size of the main conversation that answered last; never saved
   let mainReading = true;
   let prHeads = null; // branch names of pull requests, for saving before a page has asked GitHub
   const parents = new Set();
@@ -130,6 +131,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   async function refreshMain(agents, waitMs) {
     if (!countsMain(github.id)) {
       main = [];
+      mainContext = null;
       mainReading = true; // for when it is turned on
       return;
     }
@@ -140,6 +142,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     if (!conversations || !countsMain(github.id)) return;
     const mine = new Set(agents.map((a) => (a.saved ? a.id.slice('saved-'.length) : agentKey(a.id))));
     main = mainUsageOf(conversations, { mine, counted: readAgents.responses?.() });
+    mainContext = main.map((c) => c.context).filter(Boolean).sort((a, b) => b.at - a.at)[0] ?? null;
     if (saving() && github.id) main = store.combineMain({ repo: github.name, repoId: github.id }, main);
     mainReading = false;
   }
@@ -238,7 +241,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     saving: saving(),
     saveFailed: saving() && store.failed(),
     countingMain: countsMain(github.id),
-    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), comments: [...comments.values()], olderMark, readsComments: readsComments(github.id) }),
+    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), pmContext: countsMain(github.id) ? mainContext : null, comments: [...comments.values()], olderMark, readsComments: readsComments(github.id) }),
   });
 
   // Whose name a comment sent from here would carry, and why one cannot be sent (null: it can).

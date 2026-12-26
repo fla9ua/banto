@@ -121,11 +121,13 @@ Press **Settings** on the dashboard to choose what Banto does, for all repositor
 | Stack pull requests | `stacked_prs` | Off | from the next issue |
 | You review before merging | `human_review` | Off | at the next push or merge |
 | Ask before the first push and merge | `confirm_first_merge` | On | at the next push or merge |
+| Use less | `low_usage` | Off | from the next issue |
 | Take decisions in issue comments | `comment_decisions` | On | from the next issue |
 | Send answers from the dashboard | `answer_here` | On | right away |
 | Save the numbers | `save_numbers` | On | right away |
 | Count the main conversation | `count_main` | On | right away |
 
+- **Use less** runs at most 2 agents at a time instead of 4, gives them Sonnet or a cheaper model, and keeps Claude's review to the essentials (acceptance criteria, the key parts of the diff, screens whose look changed). Tests and CI still run. The model of your main conversation does not change.
 - **Turning off your review, or the question before the first push and merge,** takes effect only after Claude has asked you once in the Claude Code session. Asking before anything irreversible is not a setting and cannot be turned off.
 - **Changing settings or sending comments from the page needs that link once per browser and address.** It works once, within an hour. After that the usual URL is enough, also after a restart. Other browsers, and other users of the computer, can only look. If the page says "view only", ask Claude for the link.
 - **Launch options come first**: with `--no-save`, `--save-dir` or `BANTO_NO_SAVE`, saving is fixed and the screen says so. `BANTO_SAVE_DIR` only names the folder.
@@ -195,6 +197,8 @@ It prints its URL (`http://127.0.0.1:4777/`, or the next free port). `--port N` 
 - **Stacked pull requests** show their place, such as "Stack 2/3, on #12", also while the one below is still open. "Claude’s review" and "Your review" are told apart.
 - **Right column**: issues that need you or your review, running agents and their latest step, decisions, recent activity, and usage. You can [answer from here](#answer-from-the-dashboard).
 
+- **Conversation size**: running agents and the main conversation show how many tokens their latest response read. Every response reads all of it again, so from 150k tokens a note points it out. Shortening the main conversation at a good stopping point (`/compact`) saves usage; the state is in the issues, so the work goes on from there. The main conversation's size is shown while [Count the main conversation](#settings) is on and it answered within the last hour. Nothing is shown when the records cannot be read.
+
 Extras such as finished prerequisites, the worktree and token counts are folded until you open them.
 
 It is in English or Japanese, follows your light or dark setting, and can send browser notifications if you turn them on.
@@ -216,7 +220,7 @@ If Banto helps you, a star on GitHub or a shared progress picture helps other pe
 The dashboard reads:
 
 - Claude Code's subagent records (`~/.claude/projects/*/*/subagents/`, or under `CLAUDE_CONFIG_DIR`). It opens the start of every one, including those of other projects, to find the ones about yours. The page gets model names, times, token counts, tool names, file names and the short descriptions of commands, not the conversation.
-- The records of main conversations that ran subagents (`<conversation>.jsonl` beside `subagents/`), including those of other projects, to count the [PM's share](#the-main-conversations-share). Only the lines about responses and about agents starting and reporting are looked at; numbers and ids are kept, and no text of the conversation is kept, shown or saved.
+- The records of main conversations that ran subagents (`<conversation>.jsonl` beside `subagents/`), including those of other projects, to count the [PM's share](#the-main-conversations-share). Only the lines about responses, about agents starting and reporting, and the marks of a compacted conversation are looked at; numbers and ids are kept, and no text of the conversation is kept, shown or saved.
 - Issues, pull requests and repository visibility, through `gh`. The page shows the text of each issue's checklist items; shared pictures and text never include it.
 - Comments on issues and pull requests (those changed in the last 90 days), through `gh`, to show questions, your answers and the replies. They are kept in memory only, shown as short lines of plain text, and never included in shared pictures or text.
 - Worktrees, branches, the latest commits and the number of uncommitted files, through `git`

@@ -2,7 +2,7 @@
 // "What happens next", from what is running now and the dependencies only (no time estimates).
 // Returns kinds and issue numbers; the page turns them into sentences in the chosen language.
 import { decisionsOf, decisionLines, reviewsOf } from '../comments.mjs';
-import { TOGETHER_MS, ACTIVITY_KEPT, CRITERION_CHARS, DECISIONS_KEPT, ISSUE_LIMIT, ACTIVE_MS, RECENT_MS } from './config.mjs';
+import { TOGETHER_MS, ACTIVITY_KEPT, CRITERION_CHARS, DECISIONS_KEPT, ISSUE_LIMIT, ACTIVE_MS, RECENT_MS, CONTEXT_LARGE, CONTEXT_SHOWN_MS } from './config.mjs';
 import { issueOfBranch, clip, plainText, askOf, statusOf, countChecks, criteriaOf, todoOf, ciState } from './judge.mjs';
 import { usageOf, PRICES_CHECKED } from './prices.mjs';
 
@@ -136,7 +136,8 @@ export function stacksOf(items, prs) {
     .map((i) => [i.n, { at: place(i.n), of: place(i.n) + above(i.n), on: below.get(i.n) ?? null }]));
 }
 
-export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, readsComments = true, main = [], mainReading = false, now = Date.now() }) {
+export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, readsComments = true, main = [], mainReading = false, pmContext = null, now = Date.now() }) {
+  const sizeOf = (tokens) => (tokens ? { tokens, large: tokens >= CONTEXT_LARGE } : null);
   const isRoadmap = (i) => i.labels?.some((l) => l.name === 'roadmap');
   const roadmap = issues.find((i) => isRoadmap(i) && i.state === 'OPEN') ?? issues.find(isRoadmap);
   const stateById = new Map(issues.map((i) => [i.number, i.state]));
@@ -188,7 +189,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
       review: review?.yours ? { id: review.id, look: clip(plainText(review.look), CRITERION_CHARS) } : null,
       worktree,
       stalled: mine.some((a) => a.stalled),
-      agents: mine.map(({ model, lastAt, activity, active, stalled }) => ({ model, lastAt, activity, active, stalled })),
+      agents: mine.map(({ model, lastAt, activity, active, stalled, context }) => ({ model, lastAt, activity, active, stalled, context: active || stalled ? sizeOf(context) : null })),
       usage: usageOf(mine),
     };
   });
@@ -211,7 +212,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     roadmap: roadmap ? { n: roadmap.number, title: roadmap.title, url: roadmap.url } : null,
     progress: { done: counted.filter((i) => i.status === 'done').length, total: counted.length },
     issues: items,
-    agents: shown.map(({ id, issue, model, lastAt, activity, stalled }) => ({ id, issue, model, lastAt, activity, stalled })),
+    agents: shown.map(({ id, issue, model, lastAt, activity, stalled, context }) => ({ id, issue, model, lastAt, activity, stalled, context: sizeOf(context) })),
     next: nextSteps(items),
     alerts,
     pricesChecked: PRICES_CHECKED,
@@ -219,6 +220,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     // The main conversation's share: an estimate, and apart from the agents' numbers.
     pm: usageOf(pm),
     pmReading: mainReading,
+    pmContext: pmContext && now - pmContext.at < CONTEXT_SHOWN_MS ? { ...sizeOf(pmContext.tokens), at: pmContext.at } : null,
     activity,
     decisions: recordsOf(comments, issues, prs, olderMark),
   };

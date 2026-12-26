@@ -172,12 +172,14 @@ async function fakeRecords(dir, lang, history = false) {
       const last = i === steps.length - 1;
       const id = `t${issue}-${i}`;
       const started = last ? ago : ago + length - ((i + 1) * length) / steps.length;
+      // The latest response says the conversation's size; the rest of the agent's tokens are on one before it.
+      if (last) rows.push({ type: 'assistant', timestamp: iso(started), message: { id: `m${issue}-before`, model, content: [], usage: { input_tokens: k * 90, output_tokens: k * 1000, cache_read_input_tokens: k * 50_000, cache_creation_input_tokens: k * 6000 } } });
       rows.push({
         type: 'assistant', timestamp: iso(started),
         message: {
           id: `m${issue}-${i}`, model, stop_reason: last && ended ? 'end_turn' : 'tool_use',
           // All of the agent's tokens are put on its last response.
-          usage: last ? { input_tokens: k * 90, output_tokens: k * 1000, cache_read_input_tokens: k * 52_000, cache_creation_input_tokens: k * 6000 } : undefined,
+          usage: last ? { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: k * 2000, cache_creation_input_tokens: 0 } : undefined,
           content: [{ ...call(name, what), id }],
         },
       });

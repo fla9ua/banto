@@ -1,7 +1,7 @@
 // The issue list and the right column.
 import { $, icon, GROUP, keyed, el, fill, refs, mark, DECIDED_SHOWN, DECIDED_FOR, external, swap, DECISIONS_SHOWN, KIND, RECENT_SHOWN } from './base.js';
 import { said, drawRecords } from './detail.js';
-import { workParts, split, time } from './format.js';
+import { workParts, split, time, compact } from './format.js';
 import { showDone, cardButton, cardContent } from './graph.js';
 import { t } from './language.js';
 import { face } from './layout.js';
@@ -53,6 +53,13 @@ export function renderSide() {
   $('records').hidden = !state.records;
   $('records').textContent = state.records ? t.records[state.records] : '';
   $('noAgents').hidden = state.agents.length > 0 || !!state.records;
+
+  const context = state.pmContext;
+  $('pmContext').hidden = !context;
+  swap($('pmContext'), [context], () => (context ? [
+    el('p', 'note muted', el('span', 'num', t.pmContext(compact.format(context.tokens))), ' ', time(context.at)),
+    context.large ? el('p', 'note s-owner', icon('alert'), t.pmContextLarge) : null,
+  ].filter(Boolean) : []));
 
   // Issues only the owner can do, and open issues with a question or an answer still in the air.
   const talking = new Map();

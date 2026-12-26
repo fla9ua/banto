@@ -1,7 +1,7 @@
 // Reading agent records (an unofficial format: skip what cannot be read, and say when none can).
 import { IDLE_MS, RECORD_CHARS, HISTORY_PER_AGENT, CHUNK_BYTES, LINE_LIMIT, HEAD_BYTES } from './config.mjs';
 import { clip, issueOfBranch, pathAt, slashes, matchIssue } from './judge.mjs';
-import { addUsage } from './usage.mjs';
+import { addUsage, contextOf } from './usage.mjs';
 import { open, readdir, stat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -38,7 +38,7 @@ export function kindOfTool(name) {
 
 // What is accumulated for one agent as its record grows.
 export const newRecord = () => ({
-  model: null, activity: null, history: [], open: new Map(), usage: new Map(), spans: [], record: [], recordChars: 0, ended: false, handback: false, rows: 0, replies: 0,
+  model: null, activity: null, history: [], open: new Map(), usage: new Map(), spans: [], record: [], recordChars: 0, context: null, ended: false, handback: false, rows: 0, replies: 0,
 });
 
 export function addRow(acc, row) {
@@ -50,6 +50,8 @@ export function addRow(acc, row) {
     if (span && at - span[1] <= IDLE_MS) span[1] = Math.max(span[1], at);
     else acc.spans.push([at, at]);
   }
+  // What was compacted away is not read again; the next response says the new size.
+  if (row.subtype === 'compact_boundary') acc.context = null;
   const m = row.message;
   if (!m || (row.type !== 'assistant' && row.type !== 'user')) return acc;
   const blocks = Array.isArray(m.content) ? m.content : [];
@@ -96,7 +98,10 @@ export function addRow(acc, row) {
     if (acc.open.size > HISTORY_PER_AGENT) acc.open.delete(acc.open.keys().next().value);
   }
   if (acc.history.length > HISTORY_PER_AGENT) acc.history.splice(0, acc.history.length - HISTORY_PER_AGENT);
-  if (model && m.usage && typeof m.id === 'string') addUsage(acc.usage, m, model);
+  if (model && m.usage && typeof m.id === 'string') {
+    addUsage(acc.usage, m, model);
+    acc.context = contextOf(acc.usage.get(m.id)) || acc.context;
+  }
   return acc;
 }
 
@@ -197,7 +202,7 @@ export function createAgentReader(projectsDir) {
             found.push({
               id: name.slice(0, -6), issue, model: acc.model ?? meta?.model ?? null, activity: acc.activity,
               lastAt: Math.round(info.mtimeMs), ended: finished || acc.ended,
-              spans: acc.spans, usage: acc.usage, history: acc.history,
+              spans: acc.spans, usage: acc.usage, history: acc.history, context: acc.context,
             });
           } catch (e) {
             // Another shape, removed while reading, and so on.

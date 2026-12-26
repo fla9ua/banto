@@ -26,6 +26,9 @@ export const agentKey = (id) => hash(id, 32);
 
 const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
+// The size of the conversation a response was given: everything it read, fresh or from the cache.
+export const contextOf = (row) => row.input + row.cacheRead + row.cacheWrite;
+
 // Adds the usage of one line of a record to the responses seen so far.
 export function addUsage(responses, message, model) {
   // One response spans several lines, so keep the larger value per id.
