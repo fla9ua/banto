@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import {
   addRow, buildState, ciState, countChecks, createAgentReader, criteriaOf, kindOfTool, plainText, recentActivity, createDashboard, describeTool, newRecord, nextSteps, totalSpan, usageOf,
   issueOfBranch, listen, matchIssue, parseWorktrees, promptOf, statusOf, summarizeTail,
-  codeVersion, costOf, createCollector, findRunning, MESSAGES as TERMINAL, openCommand, PRODUCT, PRODUCT_URL, projectsDirOf, terminalLanguage,
+  codeVersion, costOf, createCollector, recordsOf, findRunning, MESSAGES as TERMINAL, openCommand, PRODUCT, PRODUCT_URL, projectsDirOf, terminalLanguage,
 } from './server.mjs';
 
 const SERVER = fileURLToPath(new URL('./server.mjs', import.meta.url));
@@ -503,7 +503,8 @@ test('starting the server serves the page, and a second start reuses it', { time
     const exited = new Promise((ok) => child.once('exit', ok));
     child.kill();
     await exited;
-    await rm(repo, { recursive: true, force: true });
+    // On Windows, a git or gh the server had started can hold the folder a moment longer.
+    await rm(repo, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
   const output = await new Promise((ok, fail) => {
     let text = '';
@@ -642,6 +643,7 @@ const privateState = () => ({
   totals: { activeMs: 60_000, cost: 1.5, unpriced: false, models: [{ model: 'MODEL-SECRET' }] },
   agents: [{ id: 'agent-SECRET', activity: 'HISTORY-SECRET', stalled: false }, { id: 'b', stalled: true }],
   activity: [{ title: 'RECENT-SECRET' }],
+  decisions: [{ n: 2, state: 'asked', title: 'T-SECRET', url: 'URL-SECRET', question: 'QUESTION-SECRET', answer: 'ANSWER-SECRET', decision: 'REPLY-SECRET' }],
   issues: [
     { n: 1, status: 'done', title: 'DONE-SECRET', blockedBy: [], url: 'URL-SECRET' },
     {
@@ -733,4 +735,71 @@ test('a repository is private unless GitHub says it is public', async () => {
     assert.deepEqual(collector.snapshot().github,
       expected === null ? null : { name: 'me/a', url: 'https://github.com/me/a', public: expected });
   }
+});
+
+// ---------- Comments ----------
+
+const comment = (id, n, login, body, at = '2026-01-01T00:00:00Z', updated = at) => ({
+  id, body, created_at: at, updated_at: updated, user: { login, type: 'User' },
+  issue_url: `https://api.github.com/repos/me/app/issues/${n}`, html_url: `https://github.com/me/app/issues/${n}#issuecomment-${id}`,
+});
+
+test('records on the page come from the comments, asked for by what changed and not too often', async () => {
+  const asked = [];
+  // Recent times, so that they fall inside what the first look covers.
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const first = ago(60);
+  let answers = [comment(1, 4, 'me', `<!-- banto:question -->\n> [!NOTE]\n> **Banto: question**\n\n**Which** one?\n1. a\n${'x'.repeat(2000)}`, first)];
+  const run = async (cmd, args) => {
+    const a = args.join(' ');
+    if (a.startsWith('api user')) return 'me\n';
+    if (a.includes('sort=created')) return JSON.stringify(answers);
+    if (a.includes('issues/comments')) {
+      asked.push(/since=([^&]+)/.exec(a)[1]);
+      return JSON.stringify([answers]);
+    }
+    if (a.startsWith('issue list')) return JSON.stringify([issue(4)]);
+    if (a.startsWith('pr list')) return JSON.stringify([{ number: 9, title: 'pr', state: 'OPEN', headRefName: 'issue-4-x', url: 'u' }]);
+    return a.startsWith('api') ? '4000' : view('me/fake');
+  };
+  const collector = createCollector({ repo: '/nowhere', run, readAgents: async () => [], owner: undefined, commentsMs: 0 });
+  await collector.refreshGithub();
+  let [record] = collector.snapshot().decisions;
+  assert.deepEqual([record.n, record.state, record.title, record.question], [4, 'asked', 'Issue 4', 'Which one?']);
+  // Only the short lines are sent, never the whole comment.
+  assert.ok(!JSON.stringify(record).includes('xxxx'));
+
+  // An answer written on the pull request belongs to the issue's record when the question is there too.
+  answers = [comment(2, 4, 'me', '1', ago(30)), comment(3, 4, 'stranger', 'STRANGER', ago(20))];
+  await collector.refreshGithub();
+  [record] = collector.snapshot().decisions;
+  assert.deepEqual([record.state, record.answer, record.decision], ['answered', '1', null]);
+  assert.ok(!JSON.stringify(collector.snapshot()).includes('STRANGER'));
+  assert.equal(asked[1], first);
+
+  answers = [comment(5, 4, 'me', '<!-- banto:decision re=2 -->\n> [!NOTE]\n> **Banto: decision**\n\nUse a.\n\n**Answer received**: 1 (a)\n**Next**: NEXT-LINE', ago(10))];
+  await collector.refreshGithub();
+  [record] = collector.snapshot().decisions;
+  assert.deepEqual([record.state, record.question, record.answer, record.decision], ['replied', 'Which one?', '1 (a)', 'Use a.']);
+  assert.match(record.url, /issuecomment-5$/);
+  assert.ok(!JSON.stringify(record).includes('NEXT-LINE'));
+
+  const slow = createCollector({ repo: '/nowhere', run, readAgents: async () => [] });
+  await slow.refreshGithub();
+  await slow.refreshGithub();
+  assert.equal(asked.length, 4);
+});
+
+test('a thread on a pull request is shown under its issue', () => {
+  const parsed = [{ id: 1, n: 9, author: 'banto', kind: 'question', re: [], body: 'ok?', at: 'a', updated: 'a', url: 'u' }];
+  const [record] = recordsOf(parsed, [issue(4)], [{ number: 9, title: 'pr', headRefName: 'issue-4-x' }]);
+  assert.deepEqual([record.n, record.title], [4, 'Issue 4']);
+});
+
+test('the page shows times of day, not how long ago', async () => {
+  assert.doesNotMatch(await source('./index.html'), /\bago\b|\u79d2\u524d|\u5206\u524d|\u6642\u9593\u524d|\u65e5\u524d(?!\u63d0)/);
+});
+
+test('the page puts comment text in as text only', async () => {
+  assert.doesNotMatch(await source('./index.html'), /innerHTML|outerHTML|insertAdjacentHTML/);
 });
