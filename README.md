@@ -121,7 +121,7 @@ node banto/skills/banto/dashboard/server.mjs /path/to/your/project
 
 It prints its URL (`http://127.0.0.1:4777/`, or the next free port). `--port N` picks the port, `--open` opens the browser, and several paths can be listed to switch between projects. Ctrl+C stops it.
 
-- **Graph**: issues from left to right in dependency order, with status, CI result and checked acceptance criteria.
+- **Graph**: issues from left to right in dependency order, with status, CI result and checked acceptance criteria. Cards open at full size and the graph scrolls when it does not fit. Zoom with the buttons, a trackpad pinch or Ctrl/Cmd + wheel (`+`, `-`, `0` when the graph has focus), and drag the empty space to move; the zoom is remembered per repository. A line that a longer path already implies is faint until you select one of its cards.
 - **What happens next**: what can start once something finishes, and what waits on you.
 - **Right column**: issues that need you, running agents and their latest step, decisions, recent activity, and usage.
 
