@@ -18,7 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Linux covers the oldest supported Node and a newer one. macOS runs on pushes to main only,
+        # because its minutes cost the most while the repository is private.
+        include: ${{ fromJSON(github.event_name == 'push' && '[{"os":"ubuntu-latest","node":"22.18.0"},{"os":"ubuntu-latest","node":"24"},{"os":"windows-latest","node":"24"},{"os":"macos-latest","node":"24"}]' || '[{"os":"ubuntu-latest","node":"22.18.0"},{"os":"ubuntu-latest","node":"24"},{"os":"windows-latest","node":"24"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -27,7 +29,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           package-manager-cache: false
       - run: node --test
       # Validation needs no login. Pinned so that a new release cannot break CI by itself.
