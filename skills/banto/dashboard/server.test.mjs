@@ -503,7 +503,8 @@ test('starting the server serves the page, and a second start reuses it', { time
     const exited = new Promise((ok) => child.once('exit', ok));
     child.kill();
     await exited;
-    await rm(repo, { recursive: true, force: true });
+    // On Windows, a git or gh the server had started can hold the folder a moment longer.
+    await rm(repo, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
   const output = await new Promise((ok, fail) => {
     let text = '';
