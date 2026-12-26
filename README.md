@@ -95,7 +95,7 @@ Then restart Claude Code. `claude plugin list` shows your version, and [CHANGELO
 To stay on one version, add the marketplace with its tag (remove the marketplace first if you have it):
 
 ```sh
-claude plugin marketplace add fla9ua/banto#banto--v0.1.0
+claude plugin marketplace add fla9ua/banto#banto--v0.0.1
 ```
 
 ## Use

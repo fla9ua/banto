@@ -4,7 +4,7 @@ What changes for people who use Banto. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
-## 0.1.0 - 2026-12-27
+## 0.0.1 - 2026-12-27
 
 First public version.
 
