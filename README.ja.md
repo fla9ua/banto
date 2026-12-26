@@ -313,7 +313,7 @@ Claude Codeは、[古い記録を既定で30日後に削除します](https://co
 - 複数のサブエージェントを同時に動かすため、1つの会話で作業するより、**プランの利用枠やAPIの費用をずっと多く使います**。
 - 画面は、GitHub、git、Claude Codeの記録、[保存した数字](#数字の保存)から組み立てます。Claude Codeは記録を既定で30日後に削除するため、作業履歴はその時点で表示されなくなります。長く残すには、Claude Codeの設定 `cleanupPeriodDays` を大きくしてください。
 - ダッシュボードが読み込むのは、Issueが200件、Pull Requestが50件までです。担当とIssueは、ブランチ名 `issue-番号-名前` で結び付けます。
-- 確認済み: macOSでの導入と削除、Chromium系ブラウザでのダッシュボード表示、CIでのLinux・Windows・macOSの自動テスト。未確認: Safari、Firefox、WindowsやLinuxの実機での画面、スマートフォンの共有メニュー、GitHub Enterprise。
+- 確認済み: macOSでの導入と削除、Chromium系ブラウザでのダッシュボード表示、LinuxとWindows(CI)、macOS(リリース前に手元)での自動テスト。未確認: Safari、Firefox、WindowsやLinuxの実機での画面、スマートフォンの共有メニュー、GitHub Enterprise。
 
 ## 困ったとき
 
