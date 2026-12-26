@@ -1,27 +1,63 @@
 #!/usr/bin/env node
-// issue-pm の進み具合を見るローカルダッシュボード。GitHubと手元のリポジトリは読むだけ。
-// 使い方: node server.mjs [リポジトリのパス] [--port 4777] [--open]
+// Local dashboard for issue-pm progress. It only reads GitHub and the local repositories.
+// Usage: node server.mjs [repository-path...] [--port 4777] [--open]
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { open, readdir, readFile, stat } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createServer, get } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
+import util from 'node:util';
 
-const ACTIVE_MS = 10 * 60_000;
-const RECENT_MS = 24 * 3600_000;
+// The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
+export const PRODUCT = 'issue-pm';
+const ACTIVE_MS = 10 * 60_000; // an agent whose record stops growing for this long is quiet
+const RECENT_MS = 24 * 3600_000; // quiet agents are reported only this long
+const IDLE_MS = 10 * 60_000; // longer gaps do not count as time spent
 const HEAD_BYTES = 64 * 1024;
-const TAIL_BYTES = 256 * 1024;
+const CHUNK_BYTES = 1024 * 1024;
+const LINE_LIMIT = 32 * 1024 * 1024;
+const RECORD_CHARS = 256 * 1024;
+const HISTORY_PER_AGENT = 200;
+const HISTORY_SHOWN = 100;
 const ISSUE_BRANCH = /^issue-(\d+)(?:-|$)/;
+const PROBE_MS = 1000;
+const PORT_TRIES = 50;
 
-// ---------- 判定(純粋関数) ----------
+// ---------- Judgements (pure functions) ----------
 
 export const issueOfBranch = (branch) => Number(ISSUE_BRANCH.exec(branch ?? '')?.[1]) || null;
 
+// Counts only what GitHub renders as a task list (not code blocks or HTML comments).
 export function countChecks(body = '') {
-  const marks = [...String(body).matchAll(/^\s*[-*+] \[([ xX])\]/gm)];
-  return { done: marks.filter((m) => m[1] !== ' ').length, total: marks.length };
+  let done = 0;
+  let total = 0;
+  let fence = null;
+  let inList = false;
+  for (const line of String(body ?? '').replace(/<!--[\s\S]*?(-->|$)/g, '').split(/\r?\n/)) {
+    const mark = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (mark && mark[1].startsWith(fence) && !mark[2].trim()) fence = null;
+      continue;
+    }
+    if (mark) {
+      fence = mark[1];
+      continue;
+    }
+    if (!line.trim()) continue;
+    const indent = /^[ \t]*/.exec(line)[0].replace(/\t/g, '    ').length;
+    // Four spaces of indent outside a list is an indented code block.
+    if (indent >= 4 && !inList) continue;
+    const item = /^\s*(?:[-*+]|\d+[.)])\s+(\[[ xX]\](?=\s|$))?/.exec(line);
+    if (item) inList = true;
+    else if (indent === 0) inList = false;
+    if (item?.[1]) {
+      total++;
+      if (item[1] !== '[ ]') done++;
+    }
+  }
+  return { done, total };
 }
 
 export function ciState(rollup) {
@@ -50,35 +86,203 @@ export function parseWorktrees(porcelain) {
 }
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// 依頼文がこのリポジトリのどのIssueのものかを返す。作業ツリーのパスがあればそれで決める。
-// ブランチ名だけのとき(片付け済みの作業ツリーなど)は、別のリポジトリの同じ名前と
-// 区別するため、このリポジトリを指す文字列(evidence)が依頼文か作業の記録に必要。
+// Windows paths arrive with backslashes (doubled inside JSON), from git with slashes.
+const slashes = (s) => s.replace(/\\+/g, '/');
+
+// The ways a brief or a record may spell one path. Drive paths ignore case, and Git Bash writes C:/x as /c/x.
+function pathForms(path) {
+  const p = slashes(path);
+  const drive = /^([a-z]):\//i.exec(p);
+  if (!drive) return { fold: false, forms: [...new Set([p, p.replace(/^\/private\//, '/')])] };
+  return { fold: true, forms: [p.toLowerCase(), `/${drive[1]}/${p.slice(3)}`.toLowerCase()] };
+}
+
+// Position of the first mention of a path in text that already uses slashes, or Infinity.
+// A path ending in "/" matches anything below it; others must not continue into a longer name.
+function pathAt(text, path) {
+  const { fold, forms } = pathForms(path);
+  const haystack = fold ? text.toLowerCase() : text;
+  return Math.min(...forms.map((f) => new RegExp(`${escapeRe(f)}${f.endsWith('/') ? '' : '(?![\\w-])'}`).exec(haystack)?.index ?? Infinity));
+}
+
+// Returns the issue of this repository that a brief is about. A worktree path decides it.
+// A branch name alone (say, after the worktree is removed) also needs a string that points at
+// this repository (evidence) in the brief or the record, because other repositories reuse names.
 export function matchIssue(prompt, { worktrees = [], branches = [], evidence = [] }, record = '') {
-  const first = (words, lead) => {
+  const earliest = (words, position) => {
     let best = null;
     let at = Infinity;
     for (const [word, issue] of words) {
-      const i = new RegExp(`${lead}${escapeRe(word)}(?![\\w-])`).exec(prompt)?.index ?? Infinity;
+      const i = position(word);
       if (i < at) [best, at] = [issue, i];
     }
     return best;
   };
-  const paths = worktrees.filter((w) => issueOfBranch(w.branch)).flatMap((w) =>
-    [w.path, w.path.replace(/^\/private\//, '/')].map((p) => [p, issueOfBranch(w.branch)]));
-  const byPath = first(paths, '');
+  const brief = slashes(prompt);
+  const paths = worktrees.filter((w) => issueOfBranch(w.branch)).map((w) => [w.path, issueOfBranch(w.branch)]);
+  const byPath = earliest(paths, (path) => pathAt(brief, path));
   if (byPath) return byPath;
-  const byName = first(branches.filter(issueOfBranch).map((b) => [b, issueOfBranch(b)]), '(?<![\\w-])');
-  const text = `${prompt}\n${record}`;
-  const found = (e) => (e.endsWith('/') ? text.includes(e) : new RegExp(`${escapeRe(e)}(?![\\w-])`).test(text));
-  return byName && evidence.some(found) ? byName : null;
+  const byName = earliest(branches.filter(issueOfBranch).map((b) => [b, issueOfBranch(b)]),
+    (name) => new RegExp(`(?<![\\w-])${escapeRe(name)}(?![\\w-])`).exec(prompt)?.index ?? Infinity);
+  const text = slashes(`${prompt}\n${record}`);
+  return byName && evidence.some((e) => pathAt(text, e) < Infinity) ? byName : null;
+}
+
+// Total time, counting overlaps once.
+export function totalSpan(spans) {
+  let sum = 0;
+  let end = -Infinity;
+  for (const [from, to] of [...spans].sort((a, b) => a[0] - b[0])) {
+    if (to > end) sum += to - Math.max(from, end);
+    end = Math.max(end, to);
+  }
+  return sum;
+}
+
+// ---------- Prices ----------
+
+// USD per million tokens: input, 5-minute cache write, 1-hour cache write, cache read, output.
+// Source: https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-12-26).
+export const PRICES_CHECKED = '2026-12-26';
+const OPUS_5 = [5, 6.25, 10, 0.5, 25];
+const OPUS_55 = [4, 5, 8, 0.2, 20];
+const SONNET_55 = [2, 2.5, 4, 0.1, 10];
+const PRICES = {
+  'claude-fable-5-2': [8, 10, 16, 0.2, 40],
+  'claude-fable-5-1': [10, 12.5, 20, 0.25, 50],
+  'claude-fable-5': [10, 12.5, 20, 1, 50],
+  'claude-opus-5-6': OPUS_55,
+  'claude-opus-5-5': OPUS_55,
+  'claude-opus-5': OPUS_5,
+  'claude-opus-4-8': OPUS_5,
+  'claude-opus-4-7': OPUS_5,
+  'claude-opus-4-6': OPUS_5,
+  'claude-opus-4-5': OPUS_5,
+  'claude-sonnet-5-6': SONNET_55,
+  'claude-sonnet-5-5': SONNET_55,
+  'claude-sonnet-5': [2, 2.5, 4, 0.2, 10],
+  'claude-sonnet-4-6': [3, 3.75, 6, 0.3, 15],
+  'claude-haiku-5-5': [0.1, 0.125, 0.2, 0.01, 0.5],
+  'claude-haiku-4-5': [1, 1.25, 2, 0.1, 5],
+};
+// Haiku 5.5 charges more when one request's prompt (input plus cache reads and writes) is over this.
+const LONG_PROMPT = 100_000;
+const LONG_PRICES = { 'claude-haiku-5-5': [0.5, 0.625, 1, 0.05, 2.5] };
+// Fast mode input and output prices. Cache prices rise by the same factor as input.
+const FAST_PRICES = {
+  'claude-fable-5-2': [16, 80],
+  'claude-opus-5-6': [8, 40],
+  'claude-opus-5-5': [8, 40],
+  'claude-opus-5': [10, 50],
+};
+const US_FACTOR = 1.1; // inference_geo "us", on Claude 4.6 and later
+const NO_US_PRICE = ['claude-opus-4-5', 'claude-haiku-4-5'];
+const SEARCH_USD = 10 / 1000; // per web search request
+
+// Cost of one response in USD, or null when the price is not known.
+export function costOf({ model, input, output, cacheRead, cacheWrite, cacheWrite1h = 0, fast, us, searches = 0 }) {
+  const id = String(model).replace(/\[[^\]]*\]$/, '').replace(/-\d{8}$/, '');
+  if (!Object.hasOwn(PRICES, id)) return null;
+  const long = LONG_PRICES[id] && input + cacheRead + cacheWrite > LONG_PROMPT;
+  let [inPrice, write5m, write1h, read, outPrice] = long ? LONG_PRICES[id] : PRICES[id];
+  if (fast) {
+    if (!Object.hasOwn(FAST_PRICES, id)) return null;
+    const factor = FAST_PRICES[id][0] / inPrice;
+    [inPrice, write5m, write1h, read] = [inPrice, write5m, write1h, read].map((p) => p * factor);
+    outPrice = FAST_PRICES[id][1];
+  }
+  const oneHour = Math.min(cacheWrite1h, cacheWrite);
+  const tokens = input * inPrice + (cacheWrite - oneHour) * write5m + oneHour * write1h + cacheRead * read + output * outPrice;
+  return (tokens / 1e6) * (us && !NO_US_PRICE.includes(id) ? US_FACTOR : 1) + searches * SEARCH_USD;
+}
+
+// Time spent, and tokens and estimated cost per model, for some agents. Each response (id) counts once.
+export function usageOf(agents) {
+  const seen = new Map();
+  for (const a of agents) for (const [id, row] of a.usage ?? []) seen.set(id, row);
+  const spans = agents.flatMap((a) => a.spans ?? []);
+  if (!seen.size && !spans.length) return null;
+  const models = new Map();
+  // Costs are added response by response, because some prices depend on the single request.
+  for (const response of seen.values()) {
+    const { model, input, output, cacheRead, cacheWrite } = response;
+    const sum = models.get(model) ?? { model, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
+    const cost = costOf(response);
+    // A model with any response of unknown price gets no amount at all, rather than a low one.
+    sum.cost = cost === null || sum.cost === null ? null : sum.cost + cost;
+    sum.input += input;
+    sum.output += output;
+    sum.cacheRead += cacheRead;
+    sum.cacheWrite += cacheWrite;
+    models.set(model, sum);
+  }
+  const list = [...models.values()].sort((a, b) => a.model.localeCompare(b.model));
+  const priced = list.filter((m) => m.cost !== null);
+  return {
+    activeMs: totalSpan(spans),
+    models: list,
+    cost: priced.length ? priced.reduce((total, m) => total + m.cost, 0) : null,
+    unpriced: priced.length < list.length,
+  };
+}
+
+// "What happens next", from what is running now and the dependencies only (no time estimates).
+// Returns kinds and issue numbers; the page turns them into sentences in the chosen language.
+export function nextSteps(items) {
+  const known = items.filter((i) => i.status !== 'dropped');
+  if (!known.length) return [];
+  const open = known.filter((i) => i.status !== 'done');
+  if (!open.length) return [{ kind: 'allDone' }];
+  const of = (status) => open.filter((i) => i.status === status);
+  const ids = (list) => list.map((i) => i.n);
+  const running = [...of('working'), ...of('review')];
+  const owner = of('owner');
+  const waiting = of('waiting').filter((i) => i.waitingOn.length && !i.unlisted);
+  const lines = [];
+  const spoken = new Set();
+  const say = (kind, list, then) => lines.push({ kind, ids: ids(list), ...(then && { then: ids(then) }) });
+
+  const failed = running.filter((i) => i.pr?.ci === 'failure');
+  if (failed.length) say('ciFailed', failed);
+  if (owner.length) say('owner', owner, waiting.filter((w) => w.waitingOn.every((n) => owner.some((o) => o.n === n))));
+
+  // Issues waiting only on running work, grouped by what they wait on.
+  const groups = new Map();
+  for (const w of waiting) {
+    const on = w.waitingOn.map((n) => running.find((r) => r.n === n));
+    if (on.some((r) => !r)) continue;
+    const key = [...w.waitingOn].sort((a, b) => a - b).join();
+    const group = groups.get(key) ?? { on: [...on].sort((a, b) => a.n - b.n), next: [] };
+    group.next.push(w);
+    groups.set(key, group);
+  }
+  for (const { on, next } of [...groups.values()].sort((a, b) => b.next.length - a.next.length || a.on.length - b.on.length).slice(0, 2)) {
+    on.forEach((i) => spoken.add(i.n));
+    say('unblocks', on, next);
+  }
+
+  const checking = running.filter((i) => i.pr?.ci === 'running' && !spoken.has(i.n));
+  if (checking.length) say('checking', checking);
+  const reviewing = of('review').filter((i) => !['running', 'failure'].includes(i.pr?.ci) && !spoken.has(i.n));
+  if (reviewing.length) say('reviewing', reviewing);
+  const ready = of('ready');
+  if (ready.length) say('ready', ready);
+  if (!lines.length) say(running.length ? 'running' : 'nothing', running);
+  return lines.slice(0, 3);
 }
 
 export function buildState({ issues = [], prs = [], worktrees = [], agents = [], now = Date.now() }) {
   const isRoadmap = (i) => i.labels?.some((l) => l.name === 'roadmap');
   const roadmap = issues.find((i) => isRoadmap(i) && i.state === 'OPEN') ?? issues.find(isRoadmap);
   const stateById = new Map(issues.map((i) => [i.number, i.state]));
-  const agentList = agents.map((a) => ({ ...a, active: !a.ended && now - a.lastAt < ACTIVE_MS }))
-    .sort((a, b) => b.lastAt - a.lastAt);
+  const agentList = agents.map((a) => {
+    const quiet = now - a.lastAt;
+    const active = !a.ended && quiet < ACTIVE_MS;
+    // A later agent on the same issue has taken over, so the quiet one is not reported.
+    const replaced = agents.some((b) => b !== a && b.issue === a.issue && (b.spans?.[0]?.[0] ?? 0) > a.lastAt);
+    const stalled = !a.ended && !active && quiet < RECENT_MS && !replaced && stateById.get(a.issue) === 'OPEN';
+    return { ...a, active, stalled };
+  }).sort((a, b) => b.lastAt - a.lastAt);
 
   const items = issues.filter((i) => !isRoadmap(i)).map((i) => {
     const linked = prs.filter((p) => p.state === 'OPEN' && (issueOfBranch(p.headRefName) === i.number ||
@@ -105,14 +309,23 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
         needsOwner: labels.includes('needs-owner'),
         hasOpenPr: !!pr,
         hasWorktree: !!worktree,
-        agentActive: mine.some((a) => a.active),
+        agentActive: mine.some((a) => a.active || a.stalled),
         blocked: waitingOn.length + unlisted > 0,
       }),
-      pr: pr ? { n: pr.number, title: pr.title, url: pr.url, draft: !!pr.isDraft, ci: ciState(pr.statusCheckRollup) } : null,
+      pr: pr ? { n: pr.number, title: pr.title, url: pr.url, draft: !!pr.isDraft, ci: ciState(pr.statusCheckRollup), head: pr.headRefOid ?? '' } : null,
       worktree,
-      agents: mine.map(({ model, lastAt, activity, active }) => ({ model, lastAt, activity, active })),
+      stalled: mine.some((a) => a.stalled),
+      agents: mine.map(({ model, lastAt, activity, active, stalled }) => ({ model, lastAt, activity, active, stalled })),
+      usage: usageOf(mine),
     };
   });
+
+  const shown = agentList.filter((a) => a.active || a.stalled);
+  const alerts = [
+    ...items.filter((i) => i.status === 'owner').map((i) => ({ key: `owner:${i.n}`, kind: 'owner', n: i.n, title: i.title })),
+    ...items.filter((i) => i.pr?.ci === 'failure').map((i) => ({ key: `ci:${i.pr.n}:${i.pr.head}`, kind: 'ci', n: i.n, pr: i.pr.n })),
+    ...shown.filter((a) => a.stalled).map((a) => ({ key: `stall:${a.id}`, kind: 'stall', n: a.issue })),
+  ];
 
   const counted = items.filter((i) => i.status !== 'dropped');
   const activity = [
@@ -126,23 +339,22 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     roadmap: roadmap ? { n: roadmap.number, title: roadmap.title, url: roadmap.url } : null,
     progress: { done: counted.filter((i) => i.status === 'done').length, total: counted.length },
     issues: items,
-    agents: agentList.filter((a) => a.active).map(({ id, issue, model, lastAt, activity }) => ({ id, issue, model, lastAt, activity })),
+    agents: shown.map(({ id, issue, model, lastAt, activity, stalled }) => ({ id, issue, model, lastAt, activity, stalled })),
+    next: nextSteps(items),
+    alerts,
+    pricesChecked: PRICES_CHECKED,
+    totals: usageOf(agentList.filter((a) => items.some((i) => i.n === a.issue))),
     activity,
   };
 }
 
-// ---------- 担当の記録(非公式の形式。読めないものは黙って省く) ----------
+// ---------- Agent records (an unofficial format: skip what cannot be read, and say when none can) ----------
 
 const jsonLines = (text) => text.split('\n').flatMap((line) => {
   try { return line ? [JSON.parse(line)] : []; } catch { return []; }
 });
 
-// 作業の記録のうち、担当自身の発言とツールの結果(照合にだけ使い、外には出さない)
-const recordOf = (tail) => JSON.stringify(jsonLines(tail)
-  .filter((row) => row?.type === 'assistant' || (row?.type === 'user' && Array.isArray(row.message?.content)))
-  .map((row) => row.message?.content));
-
-// 先頭部分から依頼文(最初の user の文章)を取り出す。サーバー内の照合にだけ使う。
+// Takes the brief (the first user text) from the head of a record. Used only for matching, inside the server.
 export function promptOf(head) {
   for (const row of jsonLines(head)) {
     if (row?.type !== 'user') continue;
@@ -158,25 +370,87 @@ const clip = (s, max = 100) => {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 };
 
-// 画面に出してよいのは、ツール呼び出しの説明(Bash)か、ツール名とファイル名だけ。
+// The page may show only a tool call's description (Bash), or the tool name and a file name.
 export function describeTool({ name, input } = {}) {
   if (typeof name !== 'string') return null;
   if (name === 'Bash') return typeof input?.description === 'string' && input.description ? clip(input.description) : 'Bash';
   const file = input?.file_path ?? input?.notebook_path;
-  return clip(typeof file === 'string' ? `${name} ${basename(file)}` : name);
+  return clip(typeof file === 'string' ? `${name} ${file.split(/[\\/]/).pop()}` : name);
+}
+
+// What is accumulated for one agent as its record grows.
+export const newRecord = () => ({
+  model: null, activity: null, history: [], usage: new Map(), spans: [], record: [], recordChars: 0, ended: false, handback: false, rows: 0, replies: 0,
+});
+
+const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+
+export function addRow(acc, row) {
+  if (!row || typeof row !== 'object') return acc;
+  acc.rows++;
+  const at = Date.parse(row.timestamp);
+  if (Number.isFinite(at)) {
+    const span = acc.spans.at(-1);
+    if (span && at - span[1] <= IDLE_MS) span[1] = Math.max(span[1], at);
+    else acc.spans.push([at, at]);
+  }
+  const m = row.message;
+  if (!m || (row.type !== 'assistant' && row.type !== 'user')) return acc;
+  const blocks = Array.isArray(m.content) ? m.content : [];
+
+  // The agent's own words and tool results, for matching only (never sent out).
+  if (blocks.length) {
+    const text = JSON.stringify(blocks).slice(-RECORD_CHARS);
+    acc.record.push(text);
+    acc.recordChars += text.length;
+    while (acc.recordChars > RECORD_CHARS && acc.record.length > 1) acc.recordChars -= acc.record.shift().length;
+  }
+
+  if (row.type === 'user') {
+    const text = typeof m.content === 'string' ? m.content : blocks.find((b) => b?.type === 'text')?.text;
+    // The result after a report, or an interruption mark, ends it. A new instruction resumes it.
+    acc.ended = acc.handback || String(text ?? '').startsWith('[Request interrupted');
+    acc.handback = false;
+    return acc;
+  }
+
+  const model = typeof m.model === 'string' && !m.model.startsWith('<') ? clip(m.model, 40) : null;
+  acc.replies++;
+  acc.model = model ?? acc.model;
+  acc.ended = m.stop_reason === 'end_turn' || m.stop_reason === 'stop_sequence';
+  for (const call of blocks) {
+    if (call?.type !== 'tool_use') continue;
+    const text = describeTool(call);
+    if (!text) continue;
+    acc.activity = text;
+    if (call.name === 'SubagentHandback') acc.handback = true;
+    if (Number.isFinite(at)) acc.history.push({ at, text });
+  }
+  if (acc.history.length > HISTORY_PER_AGENT) acc.history.splice(0, acc.history.length - HISTORY_PER_AGENT);
+  const u = m.usage;
+  if (model && u && typeof m.id === 'string') {
+    // One response spans several lines, so keep the larger value per id.
+    const old = acc.usage.get(m.id);
+    const oneHour = count(u.cache_creation?.ephemeral_1h_input_tokens);
+    const written = Math.max(count(u.cache_creation_input_tokens), oneHour + count(u.cache_creation?.ephemeral_5m_input_tokens));
+    acc.usage.set(m.id, {
+      model,
+      input: Math.max(old?.input ?? 0, count(u.input_tokens)),
+      output: Math.max(old?.output ?? 0, count(u.output_tokens)),
+      cacheRead: Math.max(old?.cacheRead ?? 0, count(u.cache_read_input_tokens)),
+      cacheWrite: Math.max(old?.cacheWrite ?? 0, written),
+      cacheWrite1h: Math.max(old?.cacheWrite1h ?? 0, oneHour),
+      fast: old?.fast || u.speed === 'fast',
+      us: old?.us || u.inference_geo === 'us',
+      searches: Math.max(old?.searches ?? 0, count(u.server_tool_use?.web_search_requests)),
+    });
+  }
+  return acc;
 }
 
 export function summarizeTail(tail) {
-  const out = { model: null, activity: null };
-  for (const row of jsonLines(tail).reverse()) {
-    const m = row?.type === 'assistant' ? row.message : null;
-    if (!m) continue;
-    if (!out.model && typeof m.model === 'string' && !m.model.startsWith('<')) out.model = clip(m.model, 40);
-    const call = Array.isArray(m.content) ? m.content.findLast((b) => b?.type === 'tool_use') : null;
-    if (call) out.activity = describeTool(call);
-    if (out.model && out.activity) break;
-  }
-  return out;
+  const { model, activity } = jsonLines(tail).reduce(addRow, newRecord());
+  return { model, activity };
 }
 
 async function readRange(path, start, length) {
@@ -190,73 +464,140 @@ async function readRange(path, start, length) {
   }
 }
 
-const dirs = async (path) => (await readdir(path, { withFileTypes: true }).catch(() => []))
-  .filter((e) => e.isDirectory()).map((e) => join(path, e.name));
+// Reads from offset to size and adds the complete lines. A half-written line waits for next time.
+async function readMore(path, entry, size) {
+  const file = await open(path, 'r');
+  try {
+    while (entry.offset < size) {
+      const buf = Buffer.alloc(Math.min(CHUNK_BYTES, size - entry.offset));
+      const { bytesRead } = await file.read(buf, 0, buf.length, entry.offset);
+      if (!bytesRead) break;
+      entry.offset += bytesRead;
+      const data = Buffer.concat([entry.rest, buf.subarray(0, bytesRead)]);
+      const cut = data.lastIndexOf(10);
+      for (const row of jsonLines(data.toString('utf8', 0, cut + 1))) {
+        try { addRow(entry.acc, row); } catch { /* a line of another shape */ }
+      }
+      entry.rest = data.length - cut - 1 > LINE_LIMIT ? Buffer.alloc(0) : Buffer.from(data.subarray(cut + 1));
+    }
+  } finally {
+    await file.close();
+  }
+}
 
 export function createAgentReader(projectsDir) {
   const cache = new Map();
-  return async function readAgents(context, now = Date.now()) {
+
+  // context.records is set to why agents cannot be shown: 'missing', 'unreadable' or 'format'.
+  async function scan(context) {
     const found = [];
+    const tally = { files: 0, failed: 0, briefs: 0, unknown: 0, read: 0, silent: 0, dirs: 0 };
+    const noteDir = (e) => { if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') tally.dirs++; return []; };
+    const subdirs = async (path) => (await readdir(path, { withFileTypes: true }).catch(noteDir))
+      .filter((e) => e.isDirectory()).map((e) => join(path, e.name));
     const seen = new Set();
-    for (const project of await dirs(projectsDir)) {
-      for (const session of await dirs(project)) {
+    const paths = (context.worktrees ?? []).filter((w) => issueOfBranch(w.branch)).map((w) => w.path);
+    context.records = null;
+    const projects = await readdir(projectsDir, { withFileTypes: true }).catch((e) => {
+      context.records = e.code === 'ENOENT' ? 'missing' : 'unreadable';
+      return [];
+    });
+    for (const project of projects.filter((e) => e.isDirectory()).map((e) => join(projectsDir, e.name))) {
+      for (const session of await subdirs(project)) {
         const dir = join(session, 'subagents');
-        for (const name of await readdir(dir).catch(() => [])) {
-          if (!/^agent-.+\.jsonl$/.test(name)) continue;
+        for (const name of await readdir(dir).catch(noteDir)) {
+          if (!/^agent-.+\.jsonl$/.test(name)) {
+            if (name.endsWith('.jsonl')) tally.unknown++;
+            continue;
+          }
+          tally.files++;
           const path = join(dir, name);
           try {
             const info = await stat(path);
-            if (now - info.mtimeMs > RECENT_MS) continue;
             seen.add(path);
-            const entry = cache.get(path) ?? {};
-            cache.set(path, entry);
-            entry.prompt ??= promptOf(await readRange(path, 0, Math.min(info.size, HEAD_BYTES)));
-            if (!entry.prompt) continue;
-            if (entry.size !== info.size) {
-              const text = await readRange(path, Math.max(0, info.size - TAIL_BYTES), Math.min(info.size, TAIL_BYTES));
-              const tail = summarizeTail(text);
-              entry.record = recordOf(text);
-              entry.model = tail.model ?? entry.model;
-              entry.activity = tail.activity ?? entry.activity;
-              entry.size = info.size;
+            let entry = cache.get(path);
+            if (!entry || info.size < entry.offset) {
+              entry = { prompt: null, offset: 0, rest: Buffer.alloc(0), acc: newRecord() };
+              cache.set(path, entry);
             }
-            const issue = matchIssue(entry.prompt, context, entry.record);
+            if (!entry.prompt) {
+              const head = await readRange(path, 0, Math.min(info.size, HEAD_BYTES));
+              entry.prompt = promptOf(head);
+              // A file with no complete line yet is still being written, so it says nothing about the format.
+              if (!entry.prompt && head.includes('\n')) tally.unknown++;
+            }
+            if (!entry.prompt) continue;
+            tally.briefs++;
+            // A record that cannot be about an issue of this repository is not read further.
+            const known = context.matched?.get(path);
+            if (!known && !/(?<![\w-])issue-\d+/.test(entry.prompt) && !paths.some((p) => pathAt(slashes(entry.prompt), p) < Infinity)) continue;
+            if (entry.offset < info.size) await readMore(path, entry, info.size);
+            const { acc } = entry;
+            tally.read++;
+            if (acc.rows >= 5 && !acc.replies) tally.silent++;
+            const issue = matchIssue(entry.prompt, context, acc.record.join('\n')) ?? known;
             if (!issue) continue;
-            // 終了の印があり、その後に書き足されていなければ終わっている
+            context.matched?.set(path, issue);
+            // Marked finished, with nothing written since, means it has ended.
             const metaPath = path.replace(/\.jsonl$/, '.meta.json');
             const meta = await readFile(metaPath, 'utf8').then(JSON.parse).catch(() => null);
-            const ended = !!meta?.finished && info.mtimeMs <= (await stat(metaPath)).mtimeMs + 5000;
-            found.push({ id: name.slice(0, -6), issue, model: entry.model ?? meta?.model ?? null, activity: entry.activity ?? null, lastAt: Math.round(info.mtimeMs), ended });
-          } catch {
-            // 形が違う、途中で消えた、など
+            const finished = !!meta?.finished && info.mtimeMs <= (await stat(metaPath)).mtimeMs + 5000;
+            found.push({
+              id: name.slice(0, -6), issue, model: acc.model ?? meta?.model ?? null, activity: acc.activity,
+              lastAt: Math.round(info.mtimeMs), ended: finished || acc.ended,
+              spans: acc.spans, usage: acc.usage, history: acc.history,
+            });
+          } catch (e) {
+            // Another shape, removed while reading, and so on.
+            if (e.code !== 'ENOENT') tally.failed++;
           }
         }
       }
     }
     for (const path of cache.keys()) if (!seen.has(path)) cache.delete(path);
+    if ((tally.files && tally.failed === tally.files) || (!tally.files && tally.dirs)) context.records = 'unreadable';
+    else if ((!tally.briefs && tally.unknown) || (tally.read && tally.silent === tally.read)) context.records = 'format';
     return found;
+  }
+
+  // One scan at a time, so that no record is read twice at once.
+  let queue = Promise.resolve();
+  return (context) => {
+    const result = queue.then(() => scan(context));
+    queue = result.catch(() => {});
+    return result;
   };
 }
 
-// ---------- 収集 ----------
+// ---------- Collection ----------
 
 const exec = (cmd, args, cwd) => new Promise((ok, fail) => {
   execFile(cmd, args, {
     cwd, timeout: 30_000, maxBuffer: 32 * 1024 * 1024,
     env: { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' },
   }, (err, stdout, stderr) => {
-    if (err) fail(new Error(clip(stderr || err.message, 200)));
-    else ok(stdout);
+    if (!err) return ok(stdout);
+    const error = new Error(clip(stderr || err.message, 200));
+    if (err.code === 'ENOENT' && (!cwd || existsSync(cwd))) error.kind = `${cmd}-missing`;
+    else if (cmd === 'gh' && /gh auth login|HTTP 401/i.test(stderr)) error.kind = 'gh-auth';
+    fail(error);
   });
 });
 
-const ISSUE_FIELDS = 'number,title,state,stateReason,labels,blockedBy,body,closedAt,updatedAt,url';
-const PR_FIELDS = 'number,title,state,headRefName,isDraft,statusCheckRollup,mergedAt,createdAt,closingIssuesReferences,updatedAt,url';
+// What the page needs to word an error: a kind, and the tool's own message as the detail.
+const errorOf = (e) => ({ kind: e.kind ?? 'other', detail: e.message });
 
-export function createCollector({ repo, run = exec, projectsDir = join(homedir(), '.claude', 'projects') }) {
-  const readAgents = createAgentReader(projectsDir);
+const ISSUE_FIELDS = 'number,title,state,stateReason,labels,blockedBy,body,closedAt,updatedAt,url';
+const PR_FIELDS = 'number,title,state,headRefName,headRefOid,isDraft,statusCheckRollup,mergedAt,createdAt,closingIssuesReferences,updatedAt,url';
+
+// Claude Code keeps its records under CLAUDE_CONFIG_DIR when that is set.
+export const projectsDirOf = (env = process.env) => join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
+
+export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir) }) {
+  const matched = new Map();
+  let ready = false;
   const github = { issues: [], prs: [], at: null, error: null, name: null, remaining: null };
-  let local = { worktrees: [], agents: [], error: null };
+  let local = { worktrees: [], agents: [], error: null, records: null };
   let localBranches = [];
   const parents = new Set();
 
@@ -264,15 +605,15 @@ export function createCollector({ repo, run = exec, projectsDir = join(homedir()
     try {
       github.name ??= await run('gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], repo)
         .then((s) => s.trim() || null).catch(() => null);
-      // rate_limit の問い合わせは残量を消費しない
+      // Asking for rate_limit does not use up the quota.
       github.remaining = await run('gh', ['api', 'rate_limit', '--jq', '.resources.graphql.remaining'], repo)
         .then((s) => (s.trim() ? Number(s) : null)).catch(() => null);
-      if (github.remaining === 0) throw new Error('GraphQLの残量がありません');
+      if (github.remaining === 0) throw Object.assign(new Error('GraphQL rate limit exhausted'), { kind: 'rate' });
       const issues = JSON.parse(await run('gh', ['issue', 'list', '--state', 'all', '--limit', '200', '--json', ISSUE_FIELDS], repo));
       const prs = JSON.parse(await run('gh', ['pr', 'list', '--state', 'all', '--limit', '50', '--json', PR_FIELDS], repo));
       Object.assign(github, { issues, prs, at: Date.now(), error: null });
     } catch (e) {
-      github.error = e.message;
+      github.error = errorOf(e);
     }
   }
 
@@ -284,41 +625,60 @@ export function createCollector({ repo, run = exec, projectsDir = join(homedir()
   }
 
   async function refreshLocal() {
+    const withGithub = github.at !== null;
     try {
       const all = parseWorktrees(await run('git', ['worktree', 'list', '--porcelain'], repo)).filter((w) => !w.prunable);
       const worktrees = (await Promise.all(all.filter((w) => issueOfBranch(w.branch))
         .map((w) => refreshWorktree(w).catch(() => null)))).filter(Boolean);
       localBranches = (await run('git', ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], repo)).split('\n');
-      // このリポジトリを指す文字列。作業ツリーを置くフォルダは、片付けた後も覚えておく
+      // Strings that point at this repository. Folders that held worktrees are remembered after cleanup.
       for (const w of all) {
         const parent = dirname(w.path);
         if (issueOfBranch(w.branch) && !`${repo}/`.startsWith(`${parent}/`)) parents.add(`${parent.replace(/^\/private\//, '/')}/`);
       }
-      const evidence = [repo, repo.replace(homedir(), '~'), github.name].filter(Boolean);
+      const evidence = [repo, slashes(repo).replace(slashes(homedir()), '~'), github.name].filter(Boolean);
       const branches = [...localBranches, ...all.map((w) => w.branch), ...github.prs.map((p) => p.headRefName)].filter(Boolean);
-      const agents = await readAgents({ worktrees: all, branches: [...new Set(branches)], evidence: [...evidence, ...parents] }).catch(() => []);
-      local = { worktrees, agents, error: null };
+      const context = { worktrees: all, branches: [...new Set(branches)], evidence: [...evidence, ...parents], matched };
+      const agents = await readAgents(context).catch(() => {
+        context.records = 'unreadable';
+        return [];
+      });
+      local = { worktrees, agents, error: null, records: context.records ?? null };
     } catch (e) {
-      local = { ...local, error: e.message };
+      local = { ...local, error: errorOf(e) };
     }
+    // Once a local check has run with GitHub data in place, notifications have a baseline.
+    ready ||= withGithub;
+  }
+
+  const name = () => github.name ?? basename(repo);
+
+  // An agent's history: times and tool call descriptions only.
+  function history(n) {
+    const all = local.agents.filter((a) => a.issue === n)
+      .flatMap((a) => (a.history ?? []).map(({ at, text }) => ({ at, text, model: a.model })))
+      .sort((a, b) => b.at - a.at);
+    return { total: all.length, entries: all.slice(0, HISTORY_SHOWN) };
   }
 
   const snapshot = () => ({
-    repo: github.name ?? basename(repo),
+    repo: name(),
+    ready,
     loaded: github.at !== null,
     githubError: github.error,
     localError: local.error,
+    records: local.records,
     ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents }),
   });
 
   const githubDelay = () => (github.remaining !== null && github.remaining < 500 ? 120_000 : 15_000);
 
-  return { refreshGithub, refreshLocal, snapshot, githubDelay, githubAt: () => github.at };
+  return { refreshGithub, refreshLocal, snapshot, history, name, githubDelay, githubAt: () => github.at };
 }
 
-// ---------- 配信 ----------
+// ---------- Serving ----------
 
-// 画面がある間だけ、前の回が終わってから次を予約する(重ならない)
+// Only while a page is open: schedule the next run after the last one ends (no overlap).
 function poller(task, delay, wanted) {
   let timer = null;
   let running = false;
@@ -341,32 +701,60 @@ function poller(task, delay, wanted) {
   };
 }
 
+const lf = (s) => s.replace(/\r\n?/g, '\n');
+
 function contentSecurityPolicy(html) {
   const hash = (tag) => [...html.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))]
     .map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join(' ');
   return `default-src 'none'; script-src ${hash('script')}; style-src ${hash('style')}; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
-export function createDashboard(options) {
-  const collector = createCollector(options);
+// repos are only those given at startup; the page can choose them by number only.
+// ids and version let a later start recognize this server (see findRunning).
+export function createDashboard({ repo, repos = [repo], ids = repos, version = '', ...options }) {
+  const readAgents = createAgentReader(options.projectsDir ?? projectsDirOf());
   const clients = new Set();
-  let last = null;
-
   const send = (res, event, data) => res.write(`event: ${event}\ndata: ${data}\n\n`);
-  function publish() {
-    const json = JSON.stringify(collector.snapshot());
-    if (json === last) return;
-    last = json;
-    const data = JSON.stringify({ ...JSON.parse(json), githubAt: collector.githubAt(), updatedAt: Date.now() });
-    for (const res of clients) send(res, 'state', data);
-  }
-  const wanted = () => clients.size > 0;
-  const localPoll = poller(async () => { await collector.refreshLocal(); publish(); }, () => options.localMs ?? 3000, wanted);
-  const githubPoll = poller(async () => {
-    await collector.refreshGithub();
-    publish();
-    for (const res of clients) send(res, 'tick', JSON.stringify({ githubAt: collector.githubAt() }));
-  }, () => options.githubMs ?? collector.githubDelay(), wanted);
+
+  const targets = repos.map((path, id) => {
+    const collector = createCollector({ ...options, repo: path, readAgents });
+    const viewers = new Set();
+    let last = null;
+    const list = () => targets.map((t) => t.collector.name());
+    const message = (json) => JSON.stringify({ ...JSON.parse(json), repos: list(), repoId: id, githubAt: collector.githubAt(), updatedAt: Date.now() });
+    function publish() {
+      const json = JSON.stringify(collector.snapshot());
+      if (json === last) return;
+      last = json;
+      const data = message(json);
+      for (const res of viewers) send(res, 'state', data);
+    }
+    // Check only the repository a page has selected.
+    const wanted = () => viewers.size > 0;
+    const localPoll = poller(async () => { await collector.refreshLocal(); publish(); }, () => options.localMs ?? 3000, wanted);
+    const githubPoll = poller(async () => {
+      await collector.refreshGithub();
+      publish();
+      for (const res of viewers) send(res, 'tick', JSON.stringify({ githubAt: collector.githubAt() }));
+    }, () => options.githubMs ?? collector.githubDelay(), wanted);
+
+    function watch(res) {
+      if (last) send(res, 'state', message(last));
+      viewers.add(res);
+      clients.add(res);
+      localPoll.start();
+      githubPoll.start();
+      res.on('close', () => {
+        viewers.delete(res);
+        clients.delete(res);
+        if (!wanted()) {
+          localPoll.stop();
+          githubPoll.stop();
+        }
+      });
+    }
+    return { collector, watch };
+  });
 
   const server = createServer(async (req, res) => {
     const headers = {
@@ -378,26 +766,23 @@ export function createDashboard(options) {
     const reply = (code, type, body, extra) => res.writeHead(code, { ...headers, 'Content-Type': `${type}; charset=utf-8`, ...extra }).end(body);
     if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host ?? '')) return reply(403, 'text/plain', 'forbidden host');
     if (req.method !== 'GET') return reply(405, 'text/plain', 'method not allowed', { Allow: 'GET' });
-    const path = req.url.split('?')[0];
+    const [path, query] = req.url.split('?');
     if (path === '/') {
-      const html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
+      // Browsers hash inline blocks with LF endings, so a CRLF checkout (Windows) must be normalized.
+      const html = lf(await readFile(new URL('./index.html', import.meta.url), 'utf8')).replaceAll('{{product}}', PRODUCT);
       return reply(200, 'text/html', html, { 'Content-Security-Policy': contentSecurityPolicy(html) });
     }
-    if (path !== '/events') return reply(404, 'text/plain', 'not found');
+    if (path === '/whoami') return reply(200, 'application/json', JSON.stringify({ app: PRODUCT, version, repos: ids }));
+    if (path !== '/events' && path !== '/history') return reply(404, 'text/plain', 'not found');
+    const params = new URLSearchParams(query);
+    const id = params.get('repo') ?? '0';
+    const target = /^\d+$/.test(id) ? targets[Number(id)] : undefined;
+    if (!target) return reply(404, 'text/plain', 'not found');
+    if (path === '/history') return reply(200, 'application/json', JSON.stringify(target.collector.history(Number(params.get('n')))));
 
     res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' });
     res.write('retry: 2000\n\n');
-    if (last) send(res, 'state', JSON.stringify({ ...JSON.parse(last), githubAt: collector.githubAt(), updatedAt: Date.now() }));
-    clients.add(res);
-    localPoll.start();
-    githubPoll.start();
-    res.on('close', () => {
-      clients.delete(res);
-      if (!wanted()) {
-        localPoll.stop();
-        githubPoll.stop();
-      }
-    });
+    target.watch(res);
   });
 
   return { server, clients };
@@ -406,7 +791,7 @@ export function createDashboard(options) {
 export function listen(server, port) {
   return new Promise((ok, fail) => {
     const attempt = (p) => {
-      const onError = (e) => (e.code === 'EADDRINUSE' && p < 65535 && p < port + 50 ? attempt(p + 1) : fail(e));
+      const onError = (e) => (e.code === 'EADDRINUSE' && p < 65535 && p < port + PORT_TRIES ? attempt(p + 1) : fail(e));
       server.once('error', onError);
       server.listen(p, '127.0.0.1', () => {
         server.off('error', onError);
@@ -417,24 +802,147 @@ export function listen(server, port) {
   });
 }
 
-async function main() {
-  const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: { port: { type: 'string', default: '4777' }, open: { type: 'boolean', default: false } },
-  });
-  const port = Number(values.port);
-  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port は 0 から 65535 の数で指定してください');
-  const target = resolve(positionals[0] ?? '.');
-  const repo = (await exec('git', ['rev-parse', '--show-toplevel'], target)
-    .catch(() => { throw new Error(`Gitのリポジトリではありません: ${target}`); })).trim();
-  const actual = await listen(createDashboard({ repo }).server, port);
-  const url = `http://127.0.0.1:${actual}/`;
-  console.log(`issue-pm ダッシュボード: ${url}\n対象: ${repo}\n終了は Ctrl+C`);
-  if (values.open) execFile(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], () => {});
+// ---------- Startup ----------
+
+const MESSAGES = {
+  en: {
+    started: (url) => `${PRODUCT} dashboard: ${url}`,
+    repos: 'Repositories: ',
+    stop: 'Press Ctrl+C to stop',
+    running: (url) => `${PRODUCT} dashboard is already running: ${url}`,
+    older: (url) => `An older version of the dashboard is still running at ${url}. Stop that process.`,
+    port: '--port must be a number from 0 to 65535',
+    usage: (detail) => `Invalid arguments: ${detail}`,
+    notRepo: (path) => `Not a Git repository: ${path}`,
+    noGit: 'Git was not found. Install it and make sure it is on your PATH.',
+    failed: (detail) => `Could not start the dashboard: ${detail}`,
+  },
+  // ja:start
+  ja: {
+    started: (url) => `${PRODUCT} ダッシュボード: ${url}`,
+    repos: '対象: ',
+    stop: '終了は Ctrl+C',
+    running: (url) => `${PRODUCT} ダッシュボードは起動済みです: ${url}`,
+    older: (url) => `古い版のダッシュボードが ${url} で動いています。そのプロセスを終了してください。`,
+    port: '--port は 0 から 65535 の数で指定してください',
+    usage: (detail) => `引数が正しくありません: ${detail}`,
+    notRepo: (path) => `Gitのリポジトリではありません: ${path}`,
+    noGit: 'Gitが見つかりません。インストールして、PATHを通してください。',
+    failed: (detail) => `ダッシュボードを起動できません: ${detail}`,
+  },
+  // ja:end
+};
+export { MESSAGES };
+
+// The terminal language follows the POSIX locale variables; Windows without them uses the system locale.
+export function terminalLanguage(env = process.env, platform = process.platform, system = () => Intl.DateTimeFormat().resolvedOptions().locale) {
+  const locale = env.LC_ALL || env.LC_MESSAGES || env.LANG || (platform === 'win32' ? system() : '');
+  return /^ja(?![a-z])/i.test(locale) ? 'ja' : 'en';
 }
 
-if (import.meta.main) {
-  main().catch((e) => {
+export const openCommand = (platform, url) => {
+  if (platform === 'darwin') return ['open', [url]];
+  // "start" is built into cmd; its first quoted argument is a window title, so pass an empty one.
+  if (platform === 'win32') return ['cmd', ['/c', 'start', '', url]];
+  return ['xdg-open', [url]];
+};
+
+// Reads /whoami from a local port. Anything that is not an issue-pm dashboard gives null.
+const probe = (port) => new Promise((ok) => {
+  const req = get({ host: '127.0.0.1', port, path: '/whoami' }, (res) => {
+    let body = '';
+    res.on('data', (chunk) => {
+      body += chunk;
+      if (body.length > 64 * 1024) req.destroy();
+    });
+    res.on('end', () => {
+      try {
+        const info = JSON.parse(body);
+        ok(res.statusCode === 200 && info.app === PRODUCT && Array.isArray(info.repos) ? { ...info, port } : null);
+      } catch {
+        ok(null);
+      }
+    });
+  });
+  const timer = setTimeout(() => req.destroy(), PROBE_MS);
+  req.on('error', () => {});
+  req.on('close', () => {
+    clearTimeout(timer);
+    ok(null);
+  });
+});
+
+// Looks where listen() could have put a dashboard for a server that already shows all these repositories.
+// Returns { url } for the same version, { older } for another version, or {}.
+export async function findRunning(port, ids, version) {
+  if (!port) return {};
+  const ports = Array.from({ length: PORT_TRIES + 1 }, (_, i) => port + i).filter((p) => p <= 65535);
+  const found = (await Promise.all(ports.map(probe))).filter((s) => s && ids.every((id) => s.repos.includes(id)));
+  const link = (s) => {
+    const at = s.repos.indexOf(ids[0]);
+    return `http://127.0.0.1:${s.port}/${at ? `?repo=${at}` : ''}`;
+  };
+  const same = found.find((s) => s.version === version);
+  if (same) return { url: link(same) };
+  return found.length ? { older: link(found[0]) } : {};
+}
+
+// Identifies the code on disk, so that an updated plugin does not defer to the old server.
+export const codeVersion = () => createHash('sha256')
+  .update(['server.mjs', 'index.html'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
+  .digest('hex').slice(0, 16);
+
+// Terminal columns of a label; CJK characters take two.
+const columns = (text) => [...text].reduce((n, c) => n + (c.codePointAt(0) > 0x2e7f ? 2 : 1), 0);
+
+async function main(msg) {
+  let values;
+  let positionals;
+  try {
+    ({ values, positionals } = util.parseArgs({
+      allowPositionals: true,
+      options: { port: { type: 'string', default: '4777' }, open: { type: 'boolean', default: false } },
+    }));
+  } catch (e) {
+    throw new Error(msg.usage(e.message));
+  }
+  const port = Number(values.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(msg.port);
+  const repos = [];
+  const ids = [];
+  for (const arg of positionals.length ? positionals : ['.']) {
+    const target = resolve(arg);
+    const git = async (cwd, ...args) => (await exec('git', args, cwd)).trim();
+    const repo = await git(target, 'rev-parse', '--show-toplevel')
+      .catch((e) => { throw new Error(e.kind === 'git-missing' ? msg.noGit : msg.notRepo(target)); });
+    if (repos.includes(repo)) continue;
+    repos.push(repo);
+    // The shared Git directory is the same from every worktree of a repository.
+    ids.push(resolve(repo, await git(repo, 'rev-parse', '--git-common-dir')));
+  }
+  const open = (url) => {
+    if (values.open) execFile(...openCommand(process.platform, url), () => {});
+  };
+  const version = codeVersion();
+  const running = await findRunning(port, ids, version);
+  if (running.url) {
+    console.log(msg.running(running.url));
+    return open(running.url);
+  }
+  const actual = await listen(createDashboard({ repos, ids, version }).server, port)
+    .catch((e) => { throw new Error(msg.failed(e.message)); });
+  const url = `http://127.0.0.1:${actual}/`;
+  console.log(`${msg.started(url)}\n${msg.repos}${repos.join(`\n${' '.repeat(columns(msg.repos))}`)}\n${msg.stop}`);
+  if (running.older) console.log(msg.older(running.older));
+  open(url);
+}
+
+// Older versions have no import.meta.main; say so instead of doing nothing.
+if (import.meta.main === undefined) {
+  console.error(`The ${PRODUCT} dashboard needs Node.js 22.18+ or 24.2+ (this is ${process.versions.node}).`);
+  process.exitCode = 1;
+} else if (import.meta.main) {
+  main(MESSAGES[terminalLanguage()]).catch((e) => {
     console.error(e.message);
     process.exitCode = 1;
   });

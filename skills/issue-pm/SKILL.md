@@ -70,9 +70,11 @@ Before you start the first subagent, start the local dashboard in the background
 node "${CLAUDE_SKILL_DIR}/dashboard/server.mjs" /path/to/repository
 ```
 
-- It needs Node.js 22.18+ or 24.2+. An older version exits without printing anything.
+- It needs Node.js 22.18+ or 24.2+. An older version exits and says so.
 - It listens on `127.0.0.1`, port 4777 by default (`--port N` to change it). If the port is taken, it uses the next free one, so **take the URL from its output** instead of assuming the port.
-- If a dashboard for the same repository is already running, do not start another; give the user its URL. The server does not detect this itself, and a dashboard on a given port may belong to another repository: the `repo` field in the events of `curl -s --max-time 5 http://127.0.0.1:4777/events` shows which one it serves (`owner/name`, or only the folder name until GitHub has answered).
+- To show several repositories on one screen, list their paths; the page switches between them.
+- If a dashboard of the same version already shows these repositories, the command prints its URL and exits. Give the user that URL. No need to check beforehand.
+- The server does not reload its own code. After the plugin is updated, start it again; if the output says an older version is still running, stop that process if you started it, and otherwise tell the user.
 - When you resume a conversation, check that the dashboard is still running and restart it if it has stopped.
 - Include the URL whenever you report progress.
 - If it cannot start (no GitHub remote, `gh` unavailable, and so on), tell the user why and report progress in text instead.

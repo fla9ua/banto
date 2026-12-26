@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { appendFile, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import {
-  buildState, ciState, countChecks, createAgentReader, createDashboard, describeTool,
+  addRow, buildState, ciState, countChecks, createAgentReader, createDashboard, describeTool, newRecord, nextSteps, totalSpan, usageOf,
   issueOfBranch, listen, matchIssue, parseWorktrees, promptOf, statusOf, summarizeTail,
+  codeVersion, costOf, createCollector, findRunning, MESSAGES as TERMINAL, openCommand, PRODUCT, projectsDirOf, terminalLanguage,
 } from './server.mjs';
+
+const SERVER = fileURLToPath(new URL('./server.mjs', import.meta.url));
 
 const NOW = Date.parse('2026-01-02T00:00:00Z');
 const issue = (number, extra = {}) => ({
@@ -16,7 +21,7 @@ const issue = (number, extra = {}) => ({
 });
 const blocked = (...numbers) => ({ nodes: numbers.map((number) => ({ number, state: 'OPEN' })), totalCount: numbers.length });
 
-test('状態の判定の優先順位', () => {
+test('status precedence', () => {
   const base = { state: 'OPEN' };
   assert.equal(statusOf({ state: 'CLOSED', stateReason: 'COMPLETED', hasOpenPr: true }), 'done');
   assert.equal(statusOf({ state: 'CLOSED', stateReason: 'NOT_PLANNED' }), 'dropped');
@@ -28,7 +33,7 @@ test('状態の判定の優先順位', () => {
   assert.equal(statusOf(base), 'ready');
 });
 
-test('CIの状態', () => {
+test('CI state', () => {
   const run = (conclusion, status = 'COMPLETED') => ({ __typename: 'CheckRun', status, conclusion });
   assert.equal(ciState([]), 'none');
   assert.equal(ciState([run('SUCCESS'), run('SKIPPED')]), 'success');
@@ -37,8 +42,8 @@ test('CIの状態', () => {
   assert.equal(ciState([{ __typename: 'StatusContext', state: 'PENDING' }]), 'running');
 });
 
-test('受け入れ条件とブランチ名と作業ツリー', () => {
-  assert.deepEqual(countChecks('- [x] a\n- [ ] b\n  * [X] c\nただの [x] 文'), { done: 2, total: 3 });
+test('task lists, branch names, and worktrees', () => {
+  assert.deepEqual(countChecks('- [x] a\n- [ ] b\n  * [X] c\nplain [x] text'), { done: 2, total: 3 });
   assert.equal(issueOfBranch('issue-12-map'), 12);
   assert.equal(issueOfBranch('fix-issue-12'), null);
   assert.deepEqual(parseWorktrees('worktree /a\nHEAD 1\nbranch refs/heads/issue-1-x\n\nworktree /b\nHEAD 2\ndetached\nprunable gone\n'), [
@@ -46,14 +51,14 @@ test('受け入れ条件とブランチ名と作業ツリー', () => {
   ]);
 });
 
-test('全体の組み立て', () => {
+test('assembling the whole state', () => {
   const state = buildState({
     now: NOW,
     issues: [
       issue(1, { labels: [{ name: 'roadmap' }] }),
       issue(2, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt: '2026-01-01T00:00:00Z' }),
       issue(3, { state: 'CLOSED', stateReason: 'NOT_PLANNED', closedAt: '2026-01-01T00:00:00Z' }),
-      issue(4, { blockedBy: blocked(2, 3), body: '- [ ] 秘密の本文' }),
+      issue(4, { blockedBy: blocked(2, 3), body: '- [ ] private body text' }),
       issue(5, { blockedBy: blocked(4) }),
       issue(6),
     ],
@@ -64,27 +69,27 @@ test('全体の組み立て', () => {
   assert.deepEqual(state.issues.map((i) => [i.n, i.status]), [[2, 'done'], [3, 'dropped'], [4, 'ready'], [5, 'waiting'], [6, 'review']]);
   assert.deepEqual(state.issues[3].waitingOn, [4]);
   assert.deepEqual(state.activity.map((a) => a.kind), ['opened', 'done']);
-  assert.ok(!JSON.stringify(state).includes('秘密の本文'));
+  assert.ok(!JSON.stringify(state).includes('private body text'));
 });
 
-test('担当の照合はこのリポジトリのものだけ', () => {
+test('agents are matched to this repository only', () => {
   const context = {
     worktrees: [{ path: '/private/tmp/wt/4-map', branch: 'issue-4-map' }],
     branches: ['issue-2-data', 'issue-4-map'],
     evidence: ['me/app', '/tmp/wt/'],
   };
-  assert.equal(matchIssue('issue-2-data は済み。作業ツリー /tmp/wt/4-map で', context), 4);
-  assert.equal(matchIssue('/tmp/wt/2-data のブランチ issue-2-data で作業', context), 2);
-  assert.equal(matchIssue('ブランチ issue-2-data で作業', context, 'https://github.com/me/app/pull/1'), 2);
-  // 同じ名前のブランチを持つ別のリポジトリ
-  assert.equal(matchIssue('ブランチ issue-2-data で作業', context, 'https://github.com/me/app-other/pull/1'), null);
-  assert.equal(matchIssue('me/app のブランチ issue-2-data-extra で作業', context), null);
-  assert.equal(matchIssue('/tmp/other/4-map-old を見て', context), null);
+  assert.equal(matchIssue('issue-2-data is done. Work in the worktree /tmp/wt/4-map', context), 4);
+  assert.equal(matchIssue('Work on branch issue-2-data in /tmp/wt/2-data', context), 2);
+  assert.equal(matchIssue('Work on branch issue-2-data', context, 'https://github.com/me/app/pull/1'), 2);
+  // another repository with a branch of the same name
+  assert.equal(matchIssue('Work on branch issue-2-data', context, 'https://github.com/me/app-other/pull/1'), null);
+  assert.equal(matchIssue('Work on issue-2-data-extra of me/app', context), null);
+  assert.equal(matchIssue('Look at /tmp/other/4-map-old', context), null);
 });
 
-test('ツールの説明に中身を出さない', () => {
+test('tool descriptions do not reveal contents', () => {
   assert.equal(describeTool({ name: 'Bash', input: { command: 'echo SECRET' } }), 'Bash');
-  assert.equal(describeTool({ name: 'Bash', input: { command: 'echo SECRET', description: 'テストを実行' } }), 'テストを実行');
+  assert.equal(describeTool({ name: 'Bash', input: { command: 'echo SECRET', description: 'Run the tests' } }), 'Run the tests');
   assert.equal(describeTool({ name: 'Edit', input: { file_path: '/a/b/c.ts', new_string: 'SECRET' } }), 'Edit c.ts');
   assert.equal(describeTool({ name: 'Grep', input: { pattern: 'SECRET' } }), 'Grep');
 });
@@ -92,9 +97,9 @@ test('ツールの説明に中身を出さない', () => {
 const line = (o) => `${JSON.stringify(o)}\n`;
 const transcript = [
   line({ type: 'attachment', attachment: {} }),
-  line({ type: 'user', message: { content: 'PROMPT-SECRET me/fake のブランチ issue-4-map' } }),
+  line({ type: 'user', message: { content: 'PROMPT-SECRET branch issue-4-map of me/fake' } }),
   line({ type: 'assistant', message: { model: 'claude-test', content: [{ type: 'text', text: 'TALK-SECRET' }] } }),
-  line({ type: 'assistant', message: { model: 'claude-test', content: [{ type: 'tool_use', name: 'Bash', input: { command: 'COMMAND-SECRET', description: '型を確認' } }] } }),
+  line({ type: 'assistant', timestamp: '2026-01-01T23:59:00Z', message: { model: 'claude-test', content: [{ type: 'tool_use', name: 'Bash', input: { command: 'COMMAND-SECRET', description: 'Check types' } }] } }),
   line({ type: 'user', message: { content: [{ type: 'tool_result', content: 'RESULT-SECRET' }] } }),
 ].join('');
 
@@ -108,14 +113,14 @@ async function fakeProjects() {
   return root;
 }
 
-test('担当の記録を読み、壊れたものは省く', async (t) => {
+test('reads agent records and skips broken ones', async (t) => {
   const root = await fakeProjects();
   t.after(() => rm(root, { recursive: true, force: true }));
   assert.equal(promptOf('{"type":"user","mess'), null);
   assert.deepEqual(summarizeTail('x"}\n{"type":"assistant"}\n'), { model: null, activity: null });
   const agents = await createAgentReader(root)({ worktrees: [], branches: ['issue-4-map'], evidence: ['me/fake'] });
   assert.equal(agents.length, 1);
-  assert.deepEqual([agents[0].issue, agents[0].model, agents[0].activity], [4, 'claude-test', '型を確認']);
+  assert.deepEqual([agents[0].issue, agents[0].model, agents[0].activity], [4, 'claude-test', 'Check types']);
   assert.ok(!JSON.stringify(agents).includes('SECRET'));
 });
 
@@ -124,7 +129,7 @@ const get = (port, path, headers = {}, method = 'GET') => new Promise((ok, fail)
     let body = '';
     res.on('data', (chunk) => {
       body += chunk;
-      if (path === '/events' && body.includes('型を確認')) { req.destroy(); ok({ res, body }); }
+      if (path.startsWith('/events') && body.includes('Check types')) { req.destroy(); ok({ res, body }); }
     });
     res.on('end', () => ok({ res, body }));
   });
@@ -132,7 +137,7 @@ const get = (port, path, headers = {}, method = 'GET') => new Promise((ok, fail)
   req.end();
 });
 
-test('配信: Hostの拒否、GETのみ、本文や会話を送らない、ポートの繰り上げ', { timeout: 20_000 }, async (t) => {
+test('serving: rejects other hosts, GET only, sends no bodies or conversations, moves to the next port', { timeout: 20_000 }, async (t) => {
   const root = await fakeProjects();
   let calls = 0;
   const run = async (cmd, args) => {
@@ -168,10 +173,377 @@ test('配信: Hostの拒否、GETのみ、本文や会話を送らない、ポ�
   assert.match(body, /event: state/);
   assert.ok(!body.includes('SECRET'));
 
-  // 画面がなくなったら収集を止める
+  // collection stops once no page is open
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   await sleep(200);
   const stopped = calls;
   await sleep(200);
   assert.equal(calls, stopped);
+});
+
+test('the page script has no syntax errors', async () => {
+  const html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
+  const script = /<script>([\s\S]*)<\/script>/.exec(html)[1];
+  assert.doesNotThrow(() => new Function(script));
+});
+
+test('task lists inside code blocks and comments are not counted', () => {
+  const body = [
+    '- [x] a', '  - [ ] child', '    - [x] grandchild', '1. [ ] numbered', '```md', '- [ ] example', '```', '~~~~', '```', '- [ ] example', '~~~~',
+    '<!--', '- [ ] template', '-->', '', 'text', '', '    - [ ] indented code', '- [x]no-space', '```', '- [ ] unclosed',
+  ].join('\r\n');
+  assert.deepEqual(countChecks(body), { done: 2, total: 4 });
+  assert.deepEqual(countChecks(null), { done: 0, total: 0 });
+});
+
+test('what happens next', () => {
+  const item = (n, status, extra = {}) => ({ n, status, waitingOn: [], unlisted: 0, pr: null, ...extra });
+  assert.deepEqual(nextSteps([]), []);
+  assert.deepEqual(nextSteps([item(1, 'done')]), [{ kind: 'allDone' }]);
+  assert.deepEqual(nextSteps([item(8, 'working'), item(9, 'waiting', { waitingOn: [8] })]), [{ kind: 'unblocks', ids: [8], then: [9] }]);
+  assert.deepEqual(nextSteps([item(8, 'working'), item(7, 'review', { pr: { ci: 'success' } }), item(9, 'waiting', { waitingOn: [8, 7] })]),
+    [{ kind: 'unblocks', ids: [7, 8], then: [9] }]);
+  assert.deepEqual(nextSteps([
+    item(1, 'review', { pr: { ci: 'failure' } }), item(2, 'owner'), item(3, 'waiting', { waitingOn: [2] }),
+    item(4, 'ready'), item(5, 'working'), item(6, 'waiting', { waitingOn: [5] }),
+  ]), [{ kind: 'ciFailed', ids: [1] }, { kind: 'owner', ids: [2], then: [3] }, { kind: 'unblocks', ids: [5], then: [6] }]);
+  // Nothing is promised for an issue that also waits on one that is not listed.
+  assert.deepEqual(nextSteps([item(8, 'working'), item(9, 'waiting', { waitingOn: [8], unlisted: 1 })]), [{ kind: 'running', ids: [8] }]);
+});
+
+const row = (type, minute, message) => ({ type, timestamp: new Date(NOW + minute * 60_000).toISOString(), message });
+const reply = (id, minute, usage, content = [], extra = {}) => row('assistant', minute, { id, model: 'claude-a', content, usage, ...extra });
+
+test('tokens count each response once, and time skips long gaps', () => {
+  const usage = { input_tokens: 2, output_tokens: 10, cache_read_input_tokens: 100, cache_creation_input_tokens: 5 };
+  const acc = [reply('m1', 0, usage), reply('m1', 1, usage), reply('m2', 5, { ...usage, output_tokens: 1 }), reply('m3', 60, usage), reply('m3', 62, usage)]
+    .reduce(addRow, newRecord());
+  assert.equal(totalSpan(acc.spans), 7 * 60_000);
+  const other = [reply('m1', 3, usage), reply('m4', 8, usage)].reduce(addRow, newRecord());
+  const total = usageOf([acc, other]);
+  assert.equal(total.activeMs, 10 * 60_000);
+  assert.deepEqual(total.models, [{ model: 'claude-a', input: 8, output: 31, cacheRead: 400, cacheWrite: 20, cost: null }]);
+  assert.deepEqual([total.cost, total.unpriced], [null, true]);
+  assert.equal(usageOf([]), null);
+});
+
+test('detecting that an agent has ended', () => {
+  const tool = (name) => [{ type: 'tool_use', id: 't', name, input: {} }];
+  const result = row('user', 1, { content: [{ type: 'tool_result', content: 'ok' }] });
+  const ended = (...rows) => rows.reduce(addRow, newRecord()).ended;
+  assert.equal(ended(reply('a', 0, undefined, tool('Bash'))), false);
+  assert.equal(ended(reply('a', 0, undefined, tool('Bash')), result), false);
+  assert.equal(ended(reply('a', 0, undefined, [], { stop_reason: 'end_turn' })), true);
+  assert.equal(ended(reply('a', 0, undefined, tool('SubagentHandback')), result), true);
+  assert.equal(ended(row('user', 0, { content: '[Request interrupted by user]' })), true);
+  assert.equal(ended(reply('a', 0, undefined, [], { stop_reason: 'end_turn' }), row('user', 2, { content: 'One more thing' })), false);
+});
+
+test('stalled agents and what gets announced', () => {
+  const agent = (id, n, minutesAgo, extra = {}) => ({ id, issue: n, lastAt: NOW - minutesAgo * 60_000, spans: [[NOW - 100 * 60_000, NOW]], ended: false, ...extra });
+  const state = buildState({
+    now: NOW,
+    issues: [
+      issue(1), issue(2), issue(3), issue(4, { state: 'CLOSED' }), issue(5, { labels: [{ name: 'needs-owner' }] }),
+      issue(6, { labels: [{ name: 'needs-owner' }], blockedBy: blocked(1) }), issue(7),
+    ],
+    prs: [{ number: 20, title: 'p', state: 'OPEN', headRefName: 'issue-7-x', headRefOid: 'abc', statusCheckRollup: [{ __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }], url: 'u' }],
+    agents: [
+      agent('stalled', 1, 15), agent('ended', 2, 15, { ended: true }), agent('old', 3, 30, { spans: [[NOW - 90 * 60_000, NOW - 30 * 60_000]] }),
+      agent('new', 3, 1, { spans: [[NOW - 5 * 60_000, NOW]] }), agent('closed', 4, 15), agent('ancient', 2, 25 * 60),
+    ],
+  });
+  assert.deepEqual(state.agents.map((a) => [a.id, a.stalled]), [['new', false], ['stalled', true]]);
+  assert.equal(state.issues[0].status, 'working'); // stalled work is still not offered as ready
+  assert.deepEqual(state.alerts.map((a) => a.key), ['owner:5', 'ci:20:abc', 'stall:stalled']);
+  assert.ok(!JSON.stringify(state).includes('spans'));
+});
+
+test('records are read incrementally and half-written lines wait', async (t) => {
+  const root = await fakeProjects();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const read = createAgentReader(root);
+  const context = { worktrees: [], branches: ['issue-4-map'], evidence: ['me/fake'], matched: new Map() };
+  const path = join(root, 'p', 's', 'subagents', 'agent-1.jsonl');
+  assert.equal((await read(context))[0].history.length, 1);
+  const next = line(reply('m-next', 1, { output_tokens: 3 }, [{ type: 'tool_use', name: 'Bash', input: { description: '画面を確認' } }]));
+  const bytes = Buffer.from(next);
+  const cut = bytes.indexOf(Buffer.from('画面')) + 1; // cut inside a multibyte character
+  await appendFile(path, bytes.subarray(0, cut));
+  assert.equal((await read(context))[0].activity, 'Check types');
+  await appendFile(path, bytes.subarray(cut));
+  const [a, b] = await Promise.all([read(context), read(context)]);
+  assert.deepEqual([a[0].activity, b[0].history.length, b[0].usage.size], ['画面を確認', 2, 1]);
+});
+
+test('only repositories given at startup can be chosen, and history reveals no contents', { timeout: 20_000 }, async (t) => {
+  const root = await fakeProjects();
+  const asked = new Set();
+  const run = async (cmd, args, cwd) => {
+    asked.add(cwd);
+    const a = args.join(' ');
+    if (cmd === 'git') return a.startsWith('worktree') ? 'worktree /nowhere\nbranch refs/heads/main\n' : 'issue-4-map\nmain\n';
+    if (a.startsWith('issue list')) return JSON.stringify([issue(4)]);
+    if (a.startsWith('pr list')) return '[]';
+    return a.startsWith('api') ? '4000' : cwd === '/one' ? 'me/fake' : 'me/two';
+  };
+  const { server } = createDashboard({ repos: ['/one', '/two'], run, projectsDir: root, localMs: 50, githubMs: 50 });
+  const port = await listen(server, 0);
+  t.after(async () => {
+    server.closeAllConnections();
+    server.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const { body } = await get(port, '/events?repo=0');
+  assert.match(body, /"repoId":0/);
+  assert.deepEqual([...asked], ['/one']);
+  for (const id of ['2', '-1', '%2Ftmp', '/etc']) assert.equal((await get(port, `/events?repo=${id}`)).res.statusCode, 404, id);
+  const history = await get(port, '/history?repo=0&n=4');
+  assert.deepEqual(JSON.parse(history.body).entries.map((e) => e.text), ['Check types']);
+  assert.ok(!history.body.includes('SECRET'));
+  assert.equal((await get(port, '/history?repo=0&n=4', { host: 'evil.example' })).res.statusCode, 403);
+  assert.equal(JSON.parse((await get(port, '/history?repo=1&n=4')).body).total, 0);
+});
+
+test('Windows paths in briefs and records match worktrees reported with slashes', () => {
+  const context = {
+    worktrees: [{ path: 'C:/Users/me/wt/4-map', branch: 'issue-4-map' }],
+    branches: ['issue-2-data'],
+    evidence: ['C:/Users/me/app', 'C:/Users/me/wt/'],
+  };
+  assert.equal(matchIssue('Work in C:\\Users\\me\\wt\\4-map', context), 4);
+  assert.equal(matchIssue('Work in c:\\users\\me\\WT\\4-map\\src', context), 4);
+  assert.equal(matchIssue('Work in /c/Users/me/wt/4-map', context), 4); // Git Bash
+  assert.equal(matchIssue('Work in C:\\Users\\me\\wt\\4-map-old', context), null);
+  assert.equal(matchIssue('Branch issue-2-data', context, JSON.stringify([{ input: { file_path: 'C:\\Users\\me\\app\\a.ts' } }])), 2);
+  assert.equal(matchIssue('Branch issue-2-data in C:\\Users\\me\\wt\\2-data', context), 2);
+  assert.equal(matchIssue('Branch issue-2-data in C:\\Users\\me\\app-other', context), null);
+  assert.equal(describeTool({ name: 'Edit', input: { file_path: 'C:\\a\\b\\c.ts' } }), 'Edit c.ts');
+});
+
+test('a brief with a backslash path reaches the reader', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'dash-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, 'p', 's', 'subagents');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'agent-w.jsonl'), line({ type: 'user', message: { content: 'Work in C:\\wt\\map' } }));
+  const agents = await createAgentReader(root)({ worktrees: [{ path: 'C:/wt/map', branch: 'issue-9-map' }] });
+  assert.deepEqual(agents.map((a) => a.issue), [9]);
+});
+
+test('unusable records are reported, and are not the same as having no agents', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'dash-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const read = async (path) => {
+    const context = { worktrees: [], branches: ['issue-4-map'], evidence: ['me/fake'] };
+    const agents = await createAgentReader(path)(context);
+    return [agents.length, context.records];
+  };
+  const project = async (name, files) => {
+    const dir = join(root, name, 'p', 's', 'subagents');
+    await mkdir(dir, { recursive: true });
+    for (const [file, text] of Object.entries(files)) await writeFile(join(dir, file), text);
+    return join(root, name);
+  };
+  assert.deepEqual(await read(join(root, 'absent')), [0, 'missing']);
+  await writeFile(join(root, 'file'), '');
+  assert.equal((await read(join(root, 'file')))[1], 'unreadable');
+  assert.deepEqual(await read(await project('none', {})), [0, null]);
+  assert.deepEqual(await read(await project('writing', { 'agent-1.jsonl': '{"type":"us' })), [0, null]);
+  assert.deepEqual(await read(await project('shape', { 'agent-1.jsonl': line({ kind: 'turn', text: 'issue-4-map' }) })), [0, 'format']);
+  assert.deepEqual(await read(await project('renamed', { 'worker-1.jsonl': transcript })), [0, 'format']);
+  const replies = line({ type: 'user', message: { content: 'me/fake issue-4-map' } }) + line({ type: 'reply' }).repeat(6);
+  assert.equal((await read(await project('silent', { 'agent-1.jsonl': replies })))[1], 'format');
+  assert.deepEqual(await read(await project('good', { 'agent-1.jsonl': transcript })), [1, null]);
+});
+
+test('issues are still shown when records cannot be read', async () => {
+  const run = async (cmd, args) => {
+    const a = args.join(' ');
+    if (cmd === 'git') return a.startsWith('worktree') ? 'worktree /nowhere\nbranch refs/heads/main\n' : 'main\n';
+    if (a.startsWith('issue list')) return JSON.stringify([issue(4)]);
+    if (a.startsWith('pr list')) return '[]';
+    return a.startsWith('api') ? '4000' : 'me/fake';
+  };
+  for (const readAgents of [createAgentReader(join(tmpdir(), 'dash-absent-records')), async () => { throw new Error('x'); }]) {
+    const collector = createCollector({ repo: '/nowhere', run, readAgents });
+    await collector.refreshGithub();
+    await collector.refreshLocal();
+    const state = collector.snapshot();
+    assert.equal(state.issues.length, 1);
+    assert.match(state.records, /^(missing|unreadable)$/);
+  }
+});
+
+test('failures are sent as a kind and a detail', async () => {
+  const failing = (kind, message) => async () => { throw Object.assign(new Error(message), kind && { kind }); };
+  for (const [kind, expected] of [['gh-auth', 'gh-auth'], [undefined, 'other']]) {
+    const collector = createCollector({ repo: '/nowhere', run: failing(kind, 'boom'), readAgents: async () => [] });
+    await collector.refreshGithub();
+    await collector.refreshLocal();
+    const state = collector.snapshot();
+    assert.deepEqual(state.githubError, { kind: expected, detail: 'boom' });
+    assert.deepEqual(state.localError, { kind: expected, detail: 'boom' });
+  }
+});
+
+test('CLAUDE_CONFIG_DIR moves the records folder', () => {
+  assert.equal(projectsDirOf({ CLAUDE_CONFIG_DIR: join('x', 'config') }), join('x', 'config', 'projects'));
+  assert.match(projectsDirOf({}), /[\\/]\.claude[\\/]projects$/);
+});
+
+test('terminal language follows the locale variables, defaulting to English', () => {
+  const of = (env, platform = 'linux', system = () => 'ja-JP') => terminalLanguage(env, platform, system);
+  assert.equal(of({ LANG: 'ja_JP.UTF-8' }), 'ja');
+  assert.equal(of({ LANG: 'ja_JP.UTF-8', LC_ALL: 'en_US.UTF-8' }), 'en');
+  assert.equal(of({ LANG: 'en_US', LC_MESSAGES: 'ja_JP' }), 'ja');
+  assert.equal(of({ LANG: 'C' }), 'en');
+  assert.equal(of({}), 'en');
+  assert.equal(of({}, 'win32'), 'ja');
+});
+
+test('--open uses the command of each platform', () => {
+  assert.deepEqual(openCommand('darwin', 'u'), ['open', ['u']]);
+  assert.deepEqual(openCommand('win32', 'u'), ['cmd', ['/c', 'start', '', 'u']]);
+  assert.deepEqual(openCommand('linux', 'u'), ['xdg-open', ['u']]);
+});
+
+test('finds a running dashboard only for the same repositories and version', async (t) => {
+  const { server } = createDashboard({ repos: ['/one', '/two'], ids: ['one', 'two'], version: 'v1' });
+  const port = await listen(server, 0);
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const url = `http://127.0.0.1:${port}/`;
+  assert.deepEqual(await findRunning(port, ['one'], 'v1'), { url });
+  assert.deepEqual(await findRunning(port, ['two'], 'v1'), { url: `${url}?repo=1` });
+  assert.deepEqual(await findRunning(port, ['two', 'one'], 'v1'), { url: `${url}?repo=1` });
+  assert.deepEqual(await findRunning(port, ['one'], 'v2'), { older: url });
+  assert.deepEqual(await findRunning(port, ['one', 'three'], 'v1'), {});
+  assert.deepEqual(await findRunning(0, ['one'], 'v1'), {});
+  assert.match(codeVersion(), /^[0-9a-f]{16}$/);
+});
+
+test('starting the server serves the page, and a second start reuses it', { timeout: 60_000 }, async (t) => {
+  const repo = await mkdtemp(join(tmpdir(), 'dash-repo-'));
+  execFileSync('git', ['init', '-q', repo]);
+  const free = createDashboard({ repos: ['/x'] }).server;
+  const port = await listen(free, 0);
+  await new Promise((ok) => free.close(ok));
+  const env = { ...process.env, LANG: 'C', LC_ALL: '', LC_MESSAGES: '' };
+  const child = spawn(process.execPath, [SERVER, repo, '--port', String(port)], { env });
+  t.after(async () => {
+    const exited = new Promise((ok) => child.once('exit', ok));
+    child.kill();
+    await exited;
+    await rm(repo, { recursive: true, force: true });
+  });
+  const output = await new Promise((ok, fail) => {
+    let text = '';
+    child.stdout.on('data', (chunk) => {
+      text += chunk;
+      if (text.includes('Ctrl+C')) ok(text);
+    });
+    child.stderr.on('data', (chunk) => fail(new Error(String(chunk))));
+    child.on('exit', (code) => fail(new Error(`exited with ${code}`)));
+  });
+  const url = /dashboard: (http:\S+)/.exec(output)[1];
+  const page = await get(Number(new URL(url).port), '/');
+  assert.equal(page.res.statusCode, 200);
+  assert.ok(!page.body.includes('\r'));
+  assert.ok(!page.body.includes('{{') && page.body.includes(`const PRODUCT = '${PRODUCT}';`));
+
+  const again = await new Promise((ok, fail) => {
+    execFile(process.execPath, [SERVER, repo, '--port', String(port)], { env, timeout: 30_000 }, (e, stdout) => (e ? fail(e) : ok(stdout)));
+  });
+  assert.equal(again.trim(), `${PRODUCT} dashboard is already running: ${url}`);
+});
+
+// ---------- Costs (expected values are worked out by hand from the price list) ----------
+
+const M = 1_000_000;
+const spend = (model, usage) => usageOf([addRow(newRecord(), reply('m', 0, usage, [], { model }))]).cost;
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+
+test('cost: 5-minute and 1-hour cache writes are priced apart, and no breakdown means 5 minutes', () => {
+  near(spend('claude-sonnet-5-5', {
+    input_tokens: M, output_tokens: M, cache_read_input_tokens: M, cache_creation_input_tokens: 2 * M,
+    cache_creation: { ephemeral_5m_input_tokens: M, ephemeral_1h_input_tokens: M },
+  }), 2 + 10 + 0.1 + 2.5 + 4);
+  near(spend('claude-sonnet-5-5', { cache_creation_input_tokens: M }), 2.5);
+});
+
+test('cost: fast mode, US-only inference, and web searches', () => {
+  const million = { input_tokens: M, output_tokens: M, cache_read_input_tokens: M, cache_creation_input_tokens: M };
+  near(spend('claude-opus-5-5', { ...million, speed: 'fast' }), 8 + 40 + 0.4 + 10);
+  near(spend('claude-fable-5-2', { input_tokens: M, speed: 'fast' }), 16);
+  near(spend('claude-opus-5', { output_tokens: M, speed: 'fast' }), 50);
+  assert.equal(spend('claude-sonnet-5-5', { input_tokens: M, speed: 'fast' }), null); // no fast price is listed
+  near(spend('claude-sonnet-5-5', { input_tokens: M, inference_geo: 'us' }), 2.2);
+  near(spend('claude-haiku-4-5', { input_tokens: M, inference_geo: 'us' }), 1); // older than 4.6
+  near(spend('claude-sonnet-5-5', { input_tokens: M, server_tool_use: { web_search_requests: 1000 }, inference_geo: 'us' }), 2.2 + 10);
+});
+
+test('cost: Haiku 5.5 changes price above 100,000 prompt tokens, request by request', () => {
+  const usage = (input) => ({ input_tokens: input, cache_read_input_tokens: 30_000, cache_creation_input_tokens: 30_000 });
+  near(spend('claude-haiku-5-5', usage(40_000)), 0.00805); // exactly 100,000
+  near(spend('claude-haiku-5-5', usage(40_001)), 0.0402505);
+  const two = [reply('a', 0, usage(40_000), [], { model: 'claude-haiku-5-5' }), reply('b', 1, usage(40_000), [], { model: 'claude-haiku-5-5' })];
+  near(usageOf([two.reduce(addRow, newRecord())]).cost, 2 * 0.00805);
+});
+
+test('cost: repeated rows count once, suffixes are ignored, unknown models are left out', () => {
+  near(spend('claude-haiku-4-5-20251001', { input_tokens: M }), 1);
+  near(spend('claude-opus-5-6[1m]', { input_tokens: M }), 4);
+  assert.equal(costOf({ model: 'claude-next-9', input: M, output: 0, cacheRead: 0, cacheWrite: 0 }), null);
+  const row = (id, model) => reply(id, 0, { input_tokens: M }, [], { model });
+  const usage = usageOf([[row('a', 'claude-sonnet-5'), row('a', 'claude-sonnet-5'), row('b', 'claude-next-9')].reduce(addRow, newRecord())]);
+  assert.deepEqual(usage.models.map((m) => [m.model, m.cost]), [['claude-next-9', null], ['claude-sonnet-5', 2]]);
+  assert.deepEqual([usage.cost, usage.unpriced], [2, true]);
+});
+
+// ---------- Translations ----------
+
+const source = async (name) => (await readFile(new URL(name, import.meta.url), 'utf8')).replace(/\r\n?/g, '\n');
+const pageMessages = async () => {
+  const html = await source('./index.html');
+  const block = /\/\/ messages:start\n([\s\S]*?)\/\/ messages:end/.exec(html)[1];
+  return new Function('PRODUCT', `${block}return MESSAGES;`)(PRODUCT);
+};
+// Every leaf as "path type", so that a missing or differently shaped entry shows up.
+const shape = (value, path = '') => (value !== null && typeof value === 'object'
+  ? Object.entries(value).flatMap(([k, v]) => shape(v, `${path}.${k}`)).sort()
+  : [`${path} ${typeof value}`]);
+
+test('English and Japanese have the same entries', async () => {
+  const page = await pageMessages();
+  assert.deepEqual(shape(page.ja), shape(page.en));
+  assert.deepEqual(shape(TERMINAL.ja), shape(TERMINAL.en));
+});
+
+test('every key the page and the server use has a message', async () => {
+  const [html, server, page] = [await source('./index.html'), await source('./server.mjs'), await pageMessages()];
+  const keys = (text, pattern) => [...new Set([...text.matchAll(pattern)].map((m) => m[1]))];
+  const has = (table, list, label) => {
+    assert.ok(list.length, label);
+    for (const key of list) assert.ok(Object.hasOwn(table, key), `${label}: ${key}`);
+  };
+  has(page.en, keys(html, /data-i18n(?:-label)?="(\w+)"/g), 'markup');
+  has(page.en, keys(html, /(?<![\w.])t\.(\w+)/g), 'script');
+  has(TERMINAL.en, keys(server, /(?<![\w.])msg\.(\w+)/g), 'terminal');
+  has(page.en.next, keys(server, /(?<![\w.])say\((?:[^,']*\? )?'(\w+)'/g).concat(keys(server, /kind: '(allDone)'/g), 'nothing'), 'next');
+  has(page.en.errors, keys(server, /kind(?:: | = )'((?:rate|gh-[\w-]+))'/g).concat('git-missing', 'other'), 'errors');
+  has(page.en.alert, keys(server, /kind: '(\w+)', n: (?:i\.n\b|a\.issue\b)/g), 'alerts');
+  has(page.en.records, keys(server, /'(missing|unreadable|format)'/g), 'records');
+});
+
+test('no text is written into the markup, and Japanese stays in the Japanese tables', async () => {
+  for (const name of ['./index.html', './server.mjs']) {
+    const rest = (await source(name)).replace(/\/\/ ja:start[\s\S]*?\/\/ ja:end/g, '');
+    assert.doesNotMatch(rest, /[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]/, name);
+  }
+  const body = /<body>([\s\S]*?)<script>/.exec(await source('./index.html'))[1];
+  const text = body.replace(/<[^>]*>/g, ' ').split(/\s+/).filter((w) => w && !['{{product}}', '-'].includes(w));
+  assert.deepEqual(text, []);
 });
