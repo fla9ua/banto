@@ -174,6 +174,19 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 #detail > details { margin-top: 10px; padding-top: 4px; }
 #current .work + p { margin: 8px 0 0; }
 #current p { margin: 0; }
+.ask { margin: 2px 0 0; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.said { margin-top: 6px; background: var(--sunken); border-left: 3px solid var(--edge); padding: 6px 10px; }
+.said.from-banto { border-left-color: var(--working); }
+.said.from-owner { border-left-color: var(--owner); }
+.said p { margin: 2px 0 0; white-space: pre-wrap; font-size: 13px; }
+.said .mark { font-size: 12px; }
+.from-banto .mark { color: var(--working); }
+.from-owner .mark { color: var(--owner); }
+.records > li { padding: 8px 0; overflow-wrap: anywhere; }
+.records > li + li { border-top: 1px solid var(--line); }
+.records .link .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.records > li[data-state="answered"] { box-shadow: -8px 0 0 -5px var(--working); }
 #criteriaList li { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 8px; padding: 3px 0; }
 #criteriaList .icon { margin-top: 3px; }
 #criteriaList .done .icon { color: var(--ready); }
@@ -273,6 +286,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
       <section id="ownerBox"><h2 data-i18n="ownerTitle"></h2><ul id="owner" class="rows"></ul><p class="muted note" id="noOwner" data-i18n="noOwner"></p></section>
       <section><h2 data-i18n="agentsTitle"></h2><ul id="agents"></ul><p class="note s-owner" id="records" hidden></p><p class="muted" id="noAgents" data-i18n="noAgents"></p></section>
     </div>
+    <section id="decisionsBox" hidden><h2 data-i18n="decisionsTitle"></h2><ul id="decisions" class="records"></ul><details id="decisionsMore" hidden><summary></summary><ul id="decisionsRest" class="records"></ul></details></section>
     <section><h2 data-i18n="recent"></h2><ul id="activity" class="rows"></ul><details id="activityMore" hidden><summary></summary><ul id="activityRest" class="rows"></ul></details><p class="muted" id="noActivity" data-i18n="noActivity"></p></section>
     <section><h2 data-i18n="totalsTitle"></h2><p class="note s-owner" id="saveFailed" hidden></p><div id="totals"></div><details id="totalsMore" hidden><summary data-i18n="breakdown"></summary><div id="totalsDetail"></div></details></section>
   </aside>
@@ -283,6 +297,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
     <dl id="facts" class="facts"></dl>
     <section id="current"><h3 data-i18n="nowTitle"></h3><div id="currentBody"></div></section>
     <section id="criteria"><h3 data-i18n="criteriaTitle"></h3><ul id="criteriaList"></ul><p class="note muted" id="criteriaNote"></p></section>
+    <section id="talk"><h3 data-i18n="decisionsTitle"></h3><ul id="talkList" class="records"></ul></section>
     <section id="historyBox"><h3 data-i18n="historyTitle"></h3><p class="note muted" id="historyNote"></p><ol id="history" class="timeline"></ol><details id="historyMore" hidden><summary></summary><ol id="historyRest" class="timeline"></ol></details></section>
     <section id="relations"><div id="relationsBody"></div><details id="settled" hidden><summary></summary><div id="settledBody"></div></details></section>
     <section id="usage"><h3 data-i18n="usageTitle"></h3><div id="usageBody"></div><details id="usageMore" hidden><summary data-i18n="breakdown"></summary><div id="usageDetail"></div></details></section>
@@ -350,6 +365,7 @@ const ICONS = {
   search: [['path', { d: 'm21 21-4.34-4.34' }], ['circle', { cx: 11, cy: 11, r: 8 }]],
   other: [['circle', { cx: 12, cy: 12, r: 4 }]],
   unchecked: [['circle', { cx: 12, cy: 12, r: 10 }]],
+  banto: [['path', { d: 'M12 8V4H8' }], ['rect', { x: 4, y: 8, width: 16, height: 12, rx: 2 }], ['path', { d: 'M2 14h2' }], ['path', { d: 'M20 14h2' }], ['path', { d: 'M15 13v2' }], ['path', { d: 'M9 13v2' }]],
   external: [['path', { d: 'M15 3h6v6' }], ['path', { d: 'M10 14 21 3' }], ['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }]],
 };
 // The server fills in the product name. Rename it in server.mjs.
@@ -378,6 +394,11 @@ const MESSAGES = {
     activity: 'Activity',
     ownerTitle: 'Needs you',
     noOwner: 'Nothing needs you.',
+    decisionsTitle: 'Decisions',
+    talk: { asked: 'Waiting for your answer', answered: 'Answered, being checked', replied: 'Decided' },
+    said: { question: 'Banto: question', answer: 'Owner: answer', reply: 'Banto: decision' },
+    answerLink: 'Answer in a comment',
+    exchange: 'Show the exchange',
     agentsTitle: 'Running agents',
     noAgents: 'No agents are running.',
     recent: 'Recent activity',
@@ -566,6 +587,11 @@ const MESSAGES = {
     activity: '動き',
     ownerTitle: 'あなたの判断待ち',
     noOwner: '判断待ちはありません。',
+    decisionsTitle: '判断の記録',
+    talk: { asked: '回答待ち', answered: '回答済み、確認中', replied: '方針決定' },
+    said: { question: 'Banto: 質問', answer: 'オーナー: 回答', reply: 'Banto: 方針' },
+    answerLink: 'コメントで答える',
+    exchange: 'やりとりを表示',
     agentsTitle: 'いま動いている担当',
     noAgents: '動いている担当はいません。',
     recent: '最近の動き',
@@ -809,6 +835,7 @@ const STATUSES = Object.keys(MESSAGES.en.status);
 const CI = { running: ['running', 's-working'], success: ['done', 's-ready'], failure: ['fail', 's-fail'], none: ['dropped', 's-waiting'] };
 const KIND = { merged: ['merged', 's-review'], done: ['done', 's-done'], opened: ['review', 's-working'] };
 const RECENT_SHOWN = 6;
+const DECISIONS_SHOWN = 3;
 const HISTORY_FIRST = 8;
 const W = 186;
 const GAP = 26;
@@ -1241,10 +1268,25 @@ function renderSide() {
   $('records').textContent = state.records ? t.records[state.records] : '';
   $('noAgents').hidden = state.agents.length > 0 || !!state.records;
 
-  const owner = state.issues.filter((i) => i.status === 'owner').map((i) => ({ n: i.n, title: i.title }));
-  keyed($('owner'), owner, (i) => i.n, () => el('li', '', cardButton('link')), (li, i) => {
-    li.firstChild.dataset.n = i.n;
-    fill(li.firstChild, el('span', 'mark s-owner', icon('owner'), `#${i.n}`), ' ', el('span', 'name', i.title));
+  // Issues only the owner can do, and open issues with a question or an answer still in the air.
+  const talking = new Map();
+  for (const r of state.decisions) if (r.state !== 'replied' && !talking.has(r.n)) talking.set(r.n, r);
+  const owner = state.issues
+    .filter((i) => i.status === 'owner' || (talking.has(i.n) && i.status !== 'done' && i.status !== 'dropped'))
+    .map((i) => {
+      const r = talking.get(i.n);
+      return { n: i.n, title: i.title, state: r?.state, summary: r?.question && r.summary, url: r?.question?.url };
+    });
+  keyed($('owner'), owner, (i) => i.n, () => el('li', '', cardButton('link'), el('div')), (li, i) => {
+    const [button, more] = li.children;
+    button.dataset.n = i.n;
+    fill(button, el('span', 'mark s-owner', icon('owner'), `#${i.n}`), ' ', el('span', 'name', i.title));
+    const link = i.state === 'asked' && external(i.url, t.answerLink);
+    if (link) link.dataset.key = `answer-${i.n}`;
+    fill(more,
+      i.summary ? el('p', 'ask clamp', i.summary) : null,
+      i.state === 'answered' ? mark('running', t.talk.answered, 's-working') : null,
+      link || null);
   });
   $('noOwner').hidden = owner.length > 0;
   $('ownerBox').toggleAttribute('data-any', owner.length > 0);
@@ -1266,6 +1308,12 @@ function renderSide() {
   $('totalsMore').hidden = !sum;
   swap($('totalsDetail'), [sum?.models, state.pricesChecked], () => (sum
     ? [tokens(sum.models), costNote(), el('p', 'note muted', t.totalsNote)] : []));
+
+  $('decisionsBox').hidden = !state.decisions.length;
+  drawRecords($('decisions'), state.decisions.slice(0, DECISIONS_SHOWN), true);
+  drawRecords($('decisionsRest'), state.decisions.slice(DECISIONS_SHOWN), true);
+  $('decisionsMore').hidden = state.decisions.length <= DECISIONS_SHOWN;
+  $('decisionsMore').firstElementChild.textContent = t.showMore(state.decisions.length - DECISIONS_SHOWN);
 
   const first = seenActivity === null;
   seenActivity ??= new Set();
@@ -1290,6 +1338,44 @@ function renderSide() {
   $('activityMore').hidden = state.activity.length <= RECENT_SHOWN;
   $('activityMore').firstElementChild.textContent = t.showMore(state.activity.length - RECENT_SHOWN);
   $('noActivity').hidden = state.activity.length > 0;
+}
+
+// Who spoke is told by name and icon, not by color alone. Comment text goes in as text, never as HTML.
+function said(who, kind, part) {
+  const link = external(part.url, shortTime(Date.parse(part.at)));
+  link.dataset.key = `comment-${part.id}`;
+  return el('div', `said from-${who}`,
+    el('span', 'row-head', mark(who, t.said[kind], ''), link),
+    el('p', '', part.text));
+}
+const TALK = { asked: ['owner', 's-owner'], answered: ['running', 's-working'], replied: ['done', 's-done'] };
+// One exchange a line, the comments themselves folded.
+function drawRecords(list, records, withIssue) {
+  keyed(list, records, (r) => `${r.n}-${r.question?.id ?? r.answers[0]?.id ?? r.reply.id}`, () => {
+    const fold = el('details', '', el('summary', '', t.exchange), el('div'));
+    const li = el('li', '', el('div'), fold);
+    fold.firstChild.dataset.key = 'fold';
+    return li;
+  }, (li, r) => {
+    const [head, fold] = li.children;
+    const [name, cls] = TALK[r.state];
+    li.dataset.state = r.state;
+    const open = withIssue && el('button', 'link', el('span', 'name', `#${r.n} ${r.title}`));
+    if (open) {
+      open.type = 'button';
+      open.dataset.key = 'issue';
+      open.addEventListener('click', () => select(r.n));
+    }
+    fill(head,
+      el('span', 'row-head', mark(name, t.talk[r.state], cls), time(Date.parse(r.at))),
+      open || null,
+      el('p', 'ask clamp', r.summary));
+    swap(fold.lastChild, [r.question, r.answers, r.reply], () => [
+      r.question && said('banto', 'question', r.question),
+      ...r.answers.map((a) => said('owner', 'answer', a)),
+      r.reply && said('banto', 'reply', r.reply),
+    ]);
+  });
 }
 
 // A related issue on one line: its state as an icon (named for screen readers), number, and title.
@@ -1367,6 +1453,10 @@ function renderDetail() {
   }));
   $('criteriaNote').hidden = total <= i.criteria.length;
   $('criteriaNote').textContent = t.moreCriteria(total - i.criteria.length);
+
+  const talk = state.decisions.filter((r) => r.n === i.n);
+  $('talk').hidden = !talk.length;
+  drawRecords($('talkList'), talk, false);
 
   const settled = i.blockedBy.filter((n) => byId.get(n)?.status === 'done');
   const next = state.issues.filter((x) => x.blockedBy.includes(i.n) && x.status !== 'done' && x.status !== 'dropped').map((x) => x.n);

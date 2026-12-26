@@ -10,6 +10,7 @@ import { createServer, get } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
+import { decisionsOf, fetchComments, parseComment } from '../comments.mjs';
 import { createUsageStore, REPO_ID } from './usage.mjs';
 
 // The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
@@ -28,6 +29,10 @@ const HISTORY_SHOWN = 100;
 const CRITERIA_SHOWN = 30;
 const CRITERION_CHARS = 200;
 const ACTIVITY_KEPT = 20;
+const DECISIONS_KEPT = 30;
+const COMMENT_CHARS = 600;
+const COMMENTS_DAYS = 90; // older comments are not looked at
+const COMMENTS_MS = 30_000; // comments are asked for less often than issues
 const TOGETHER_MS = 10 * 60_000; // a merge and its issue closing this close together are one event
 const ISSUE_BRANCH = /^issue-(\d+)(?:-|$)/;
 const PROBE_MS = 1000;
@@ -329,7 +334,32 @@ export function recentActivity(issues, prs) {
   return [...done, ...rest].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, ACTIVITY_KEPT);
 }
 
-export function buildState({ issues = [], prs = [], worktrees = [], agents = [], now = Date.now() }) {
+// What the page shows of each exchange. Comments are free text: the page puts them in as plain text only.
+export function recordsOf(comments, issues = [], prs = []) {
+  // A pull request's thread belongs to the issue it is for.
+  const issueOf = new Map(prs.map((p) => [p.number, issueOfBranch(p.headRefName) ?? p.closingIssuesReferences?.[0]?.number]));
+  const titles = new Map([...prs, ...issues].map((i) => [i.number, i.title]));
+  const part = (c) => c && {
+    text: c.body.length > COMMENT_CHARS ? `${c.body.slice(0, COMMENT_CHARS - 1)}…` : c.body,
+    url: c.url, at: c.at, id: c.id,
+  };
+  return decisionsOf(comments).slice(0, DECISIONS_KEPT).map((r) => {
+    const n = issueOf.get(r.n) || r.n;
+    return {
+      n,
+      title: titles.get(n) ?? '',
+      state: r.state,
+      at: r.at,
+      // The first line of a question says what is asked.
+      summary: clip(plainText((r.question ?? r.answers[0] ?? r.reply).body.split('\n')[0]), CRITERION_CHARS),
+      question: part(r.question),
+      answers: r.answers.map(part),
+      reply: part(r.reply),
+    };
+  });
+}
+
+export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], now = Date.now() }) {
   const isRoadmap = (i) => i.labels?.some((l) => l.name === 'roadmap');
   const roadmap = issues.find((i) => isRoadmap(i) && i.state === 'OPEN') ?? issues.find(isRoadmap);
   const stateById = new Map(issues.map((i) => [i.number, i.state]));
@@ -399,6 +429,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     pricesChecked: PRICES_CHECKED,
     totals: usageOf(agentList.filter((a) => items.some((i) => i.n === a.issue))),
     activity,
+    decisions: recordsOf(comments, issues, prs),
   };
 }
 
@@ -669,7 +700,12 @@ const PR_FIELDS = 'number,title,state,headRefName,headRefOid,isDraft,statusCheck
 // Claude Code keeps its records under CLAUDE_CONFIG_DIR when that is set.
 export const projectsDirOf = (env = process.env) => join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
 
-export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), store = null }) {
+export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), store = null, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS }) {
+  // Comments stay in memory only.
+  const comments = new Map();
+  let self = null;
+  let commentsFrom = null;
+  let commentsAt = 0;
   const matched = new Map();
   let ready = false;
   const github = { issues: [], prs: [], at: null, error: null, id: null, name: null, url: null, public: false, remaining: null };
@@ -700,6 +736,21 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
       .then((s) => JSON.parse(s).map((p) => p.headRefName)).catch(() => null);
   }
 
+  // Only what changed since the last look is asked for.
+  async function refreshComments() {
+    if (Date.now() - commentsAt < commentsMs) return;
+    const gh = (args) => run('gh', args, repo);
+    self ??= await gh(['api', 'user', '--jq', '.login']).then((s) => s.trim());
+    commentsFrom ??= new Date(Date.now() - COMMENTS_DAYS * 86_400_000).toISOString();
+    for (const raw of await fetchComments(gh, { since: commentsFrom })) {
+      const c = parseComment(raw, { owner: owner || self, self });
+      if (c) comments.set(c.id, c);
+      else comments.delete(raw?.id);
+      if (raw?.updated_at > commentsFrom) commentsFrom = raw.updated_at;
+    }
+    commentsAt = Date.now();
+  }
+
   async function refreshGithub() {
     try {
       if (Date.now() - viewedAt > VIEW_MS) await refreshView();
@@ -709,7 +760,9 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
       if (github.remaining === 0) throw Object.assign(new Error('GraphQL rate limit exhausted'), { kind: 'rate' });
       const issues = JSON.parse(await run('gh', ['issue', 'list', '--state', 'all', '--limit', '200', '--json', ISSUE_FIELDS], repo));
       const prs = JSON.parse(await run('gh', ['pr', 'list', '--state', 'all', '--limit', '50', '--json', PR_FIELDS], repo));
-      Object.assign(github, { issues, prs, at: Date.now(), error: null });
+      Object.assign(github, { issues, prs, at: Date.now() });
+      await refreshComments();
+      github.error = null;
     } catch (e) {
       github.error = errorOf(e);
     }
@@ -779,7 +832,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     records: local.records,
     saving: !!store,
     saveFailed: !!store?.failed(),
-    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents }),
+    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, comments: [...comments.values()] }),
   });
 
   const githubDelay = () => (github.remaining !== null && github.remaining < 500 ? 120_000 : 15_000);
@@ -1050,7 +1103,7 @@ export async function findRunning(port, ids, version, saveDir = null) {
 
 // Identifies the code on disk, so that an updated plugin does not defer to the old server.
 export const codeVersion = () => createHash('sha256')
-  .update(['server.mjs', 'usage.mjs', 'index.html'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
+  .update(['server.mjs', 'usage.mjs', 'index.html', '../comments.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
   .digest('hex').slice(0, 16);
 
 // Terminal columns of a label; CJK characters take two.
