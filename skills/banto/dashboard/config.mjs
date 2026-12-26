@@ -1,7 +1,7 @@
 // The product name and the fixed numbers.
 // The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
 export const PRODUCT = 'Banto';
-// Where Banto itself lives: the page footer and the shared picture and text link here.
+// Where Banto itself lives: the star link at the top and the shared picture and text link here.
 export const PRODUCT_URL = 'https://github.com/fla9ua/banto';
 export const ACTIVE_MS = 10 * 60_000; // an agent stopped by a usage limit is quiet this long after the limit is lifted
 // How long a record may stop growing before the agent counts as quiet. Measured on 58 agent records (issue #25):

@@ -214,7 +214,8 @@ export function setUpSharing() {
   $('shareOpen').textContent = t.share;
   $('shareOpen').title = t.shareTitle;
   for (const [id, name] of labeled) $(id).prepend(icon(name));
-  $('productLink').replaceChildren(t.footer, ' ', icon('external'));
+  $('productLink').replaceChildren(icon('star'), t.star);
+  $('productLink').title = t.starTitle;
   $('shareCopyImage').hidden = !canCopyImage;
   $('shareMenu').hidden = !canShareImage;
   $('shareOpen').addEventListener('click', openShare);
