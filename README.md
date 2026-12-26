@@ -154,7 +154,7 @@ Under "Needs you", press a choice to put it in the box, add a word if you like, 
 - It needs a browser that has opened [the settings link](#settings) once. Other browsers, and other users of the computer, get a link to GitHub instead.
 - A failed send keeps your text. If `gh` does not answer in time, the comment may have been posted: look on GitHub before sending again. Nothing is sent again by itself.
 - What you write is not stored in the browser; reloading the page clears it.
-- In a repository where Banto has not commented yet, a comment is not taken as an instruction, and the box says so.
+- In a repository where Banto has not commented yet, a comment may not be taken as an instruction, and the box says so.
 - To turn it off, use the setting **Send answers from the dashboard**. It is also off while comment decisions are off.
 
 ### How answers are picked up
