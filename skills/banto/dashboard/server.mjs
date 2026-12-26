@@ -12,6 +12,8 @@ import util from 'node:util';
 
 // The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
 export const PRODUCT = 'Banto';
+// Where Banto itself lives: the page footer and the shared picture and text link here.
+export const PRODUCT_URL = 'https://github.com/fla9ua/banto';
 const ACTIVE_MS = 10 * 60_000; // an agent whose record stops growing for this long is quiet
 const RECENT_MS = 24 * 3600_000; // quiet agents are reported only this long
 const IDLE_MS = 10 * 60_000; // longer gaps do not count as time spent
@@ -24,6 +26,7 @@ const HISTORY_SHOWN = 100;
 const ISSUE_BRANCH = /^issue-(\d+)(?:-|$)/;
 const PROBE_MS = 1000;
 const PORT_TRIES = 50;
+const VIEW_MS = 5 * 60_000; // how long the repository's address and visibility are trusted
 
 // ---------- Judgements (pure functions) ----------
 
@@ -596,15 +599,25 @@ export const projectsDirOf = (env = process.env) => join(env.CLAUDE_CONFIG_DIR |
 export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir) }) {
   const matched = new Map();
   let ready = false;
-  const github = { issues: [], prs: [], at: null, error: null, name: null, remaining: null };
+  const github = { issues: [], prs: [], at: null, error: null, name: null, url: null, public: false, remaining: null };
+  let viewedAt = 0;
   let local = { worktrees: [], agents: [], error: null, records: null };
   let localBranches = [];
   const parents = new Set();
 
+  // A repository counts as private unless GitHub says it is public.
+  async function refreshView() {
+    const view = await run('gh', ['repo', 'view', '--json', 'nameWithOwner,url,visibility'], repo).then(JSON.parse).catch(() => null);
+    github.public = view?.visibility === 'PUBLIC';
+    if (!view?.nameWithOwner) return;
+    github.name = view.nameWithOwner;
+    github.url = /^https:\/\//.test(view.url) ? view.url : null;
+    viewedAt = Date.now();
+  }
+
   async function refreshGithub() {
     try {
-      github.name ??= await run('gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], repo)
-        .then((s) => s.trim() || null).catch(() => null);
+      if (Date.now() - viewedAt > VIEW_MS) await refreshView();
       // Asking for rate_limit does not use up the quota.
       github.remaining = await run('gh', ['api', 'rate_limit', '--jq', '.resources.graphql.remaining'], repo)
         .then((s) => (s.trim() ? Number(s) : null)).catch(() => null);
@@ -663,6 +676,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
 
   const snapshot = () => ({
     repo: name(),
+    github: github.name ? { name: github.name, url: github.url, public: github.public } : null,
     ready,
     loaded: github.at !== null,
     githubError: github.error,
@@ -769,7 +783,8 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     const [path, query] = req.url.split('?');
     if (path === '/') {
       // Browsers hash inline blocks with LF endings, so a CRLF checkout (Windows) must be normalized.
-      const html = lf(await readFile(new URL('./index.html', import.meta.url), 'utf8')).replaceAll('{{product}}', PRODUCT);
+      const html = lf(await readFile(new URL('./index.html', import.meta.url), 'utf8'))
+        .replaceAll('{{product}}', PRODUCT).replaceAll('{{productUrl}}', PRODUCT_URL);
       return reply(200, 'text/html', html, { 'Content-Security-Policy': contentSecurityPolicy(html) });
     }
     if (path === '/whoami') return reply(200, 'application/json', JSON.stringify({ app: PRODUCT, version, repos: ids }));
