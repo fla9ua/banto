@@ -256,7 +256,6 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
     </div>
     <div class="states">
       <span id="conn" role="status"></span>
-      <span class="num"><span data-i18n="updated"></span> <span id="updated">-</span></span>
       <span class="num"><span data-i18n="checked"></span> <span id="checked">-</span></span>
     </div>
   </div>
@@ -380,7 +379,6 @@ const MESSAGES = {
     progress: 'Overall progress',
     progressText: (done, total, percent) => `${done} / ${total} done (${percent}%)`,
     counts: 'Issues by status',
-    updated: 'Updated',
     checked: 'GitHub checked',
     nextTitle: 'What happens next',
     graphPane: 'Issue dependencies',
@@ -410,7 +408,6 @@ const MESSAGES = {
     status: { done: 'Done', dropped: 'Dropped', review: 'In review', working: 'Working', owner: 'Needs you', ready: 'Ready', waiting: 'Waiting' },
     ci: { running: 'CI running', success: 'CI passed', failure: 'CI failed', none: 'No CI' },
     kind: { merged: 'Merged', done: 'Done', opened: 'New PR' },
-    ago: { s: (n) => `${n}s ago`, m: (n) => `${n}m ago`, h: (n) => `${n}h ago`, d: (n) => `${n}d ago` },
     duration: (h, m) => (h ? `${h} h ${m} min` : m ? `${m} min` : 'under 1 min'),
     tokensTitle: (n, count) => `${count} ${plural(n, 'token', 'tokens')}`,
     input: 'Input',
@@ -573,7 +570,6 @@ const MESSAGES = {
     progress: '全体の進み具合',
     progressText: (done, total, percent) => `${done} / ${total} 完了(${percent}%)`,
     counts: '状態ごとの件数',
-    updated: '最終更新',
     checked: 'GitHub確認',
     nextTitle: '次に起きること',
     graphPane: 'Issueの依存関係',
@@ -603,7 +599,6 @@ const MESSAGES = {
     status: { done: '完了', dropped: '取り下げ', review: 'レビュー待ち', working: '作業中', owner: 'あなたの判断待ち', ready: '着手できる', waiting: '待ち' },
     ci: { running: 'CI実行中', success: 'CI成功', failure: 'CI失敗', none: 'CIなし' },
     kind: { merged: 'マージ', done: '完了', opened: '新しいPR' },
-    ago: { s: (n) => `${n}秒前`, m: (n) => `${n}分前`, h: (n) => `${n}時間前`, d: (n) => `${n}日前` },
     duration: (h, m) => (h ? `${h}時間${m}分` : m ? `${m}分` : '1分未満'),
     tokensTitle: (n, count) => `${count}トークン`,
     input: '入力',
@@ -862,29 +857,34 @@ const statusMark = (s) => mark(s, t.status[s], `s-${s}`);
 const ciMark = (ci) => mark(CI[ci][0], t.ci[ci], CI[ci][1]);
 const refs = (ids) => t.join(ids.map((n) => `#${n}`));
 
-function ago(at) {
-  const s = Math.max(0, Math.round((Date.now() - at) / 1000));
-  if (s < 60) return t.ago.s(s);
-  if (s < 3600) return t.ago.m(Math.floor(s / 60));
-  if (s < 86400) return t.ago.h(Math.floor(s / 3600));
-  return t.ago.d(Math.floor(s / 86400));
-}
-function time(at) {
-  const span = el('span', 'num', ago(at));
-  span.dataset.at = at;
-  return span;
-}
-const clock = (at) => new Date(at).toLocaleTimeString(LOCALE);
 const monthDay = new Intl.DateTimeFormat(LOCALE, { month: LANG === 'ja' ? 'numeric' : 'short', day: 'numeric' });
 const hourMinute = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit' });
 const fullTime = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'medium' });
 // Hours and minutes, with the date when it is not today.
 const shortTime = (at) => (new Date(at).toDateString() === new Date().toDateString() ? '' : `${monthDay.format(at)} `) + hourMinute.format(at);
+// A time on screen keeps what it was made from, so that only a change of day rewrites it.
+const timeText = (node) => {
+  const text = shortTime(Number(node.dataset.at));
+  return 'from' in node.dataset ? t.stepFrom(text) : text;
+};
+function stamp(node, at, from) {
+  node.dataset.at = at;
+  if (from) node.dataset.from = '';
+  node.textContent = timeText(node);
+  return node;
+}
+// The short time, with the exact one on hover and for screen readers.
+function time(at) {
+  const exact = fullTime.format(at);
+  const node = el('span', 'when', stamp(el('span', 'num'), at), el('span', 'sr', ` (${exact})`));
+  node.title = exact;
+  return node;
+}
 // What a history entry shows for its time, and the exact times behind it. It does not change as time passes.
 const stepTime = ({ at, end, running }) => {
   if (running) return { label: t.stepRunning, exact: t.stepStarted(fullTime.format(at)) };
-  if (end) return { label: shortTime(end), exact: t.stepFinished(fullTime.format(end), fullTime.format(at)) };
-  return { label: t.stepFrom(shortTime(at)), exact: t.stepStarted(fullTime.format(at)) };
+  if (end) return { stamp: end, exact: t.stepFinished(fullTime.format(end), fullTime.format(at)) };
+  return { stamp: at, from: true, exact: t.stepStarted(fullTime.format(at)) };
 };
 function duration(ms) {
   const m = Math.floor(ms / 60000);
@@ -1113,7 +1113,6 @@ let selected = null;
 let showDone = false;
 let opener = null;
 let githubAt = null;
-let updatedAt = null;
 const lastStatus = new Map();
 let seenActivity = null;
 
@@ -1355,7 +1354,7 @@ function drawRecords(list, records, withIssue) {
       open.dataset.key = `issue-${r.n}`;
       open.addEventListener('click', () => select(r.n));
     }
-    const link = external(r.url, shortTime(Date.parse(r.at)));
+    const link = external(r.url, stamp(el('span', 'num'), Date.parse(r.at)));
     link.dataset.key = `talk-${r.id}`;
     link.title = t.onGitHub;
     link.setAttribute('aria-label', `${t.onGitHub}: #${r.n}, ${fullTime.format(Date.parse(r.at))}`);
@@ -1522,7 +1521,8 @@ function showHistory(total, entries, saved) {
   }).reverse();
   const draw = (list, part) => keyed(list, part, (e) => e.key, () => el('li'), (li, e) => {
     const kind = Object.hasOwn(t.historyKind, e.kind) ? e.kind : 'other';
-    const when = el('span', 'when', el('span', 'num', e.label), el('span', 'sr', ` (${e.exact})`));
+    const label = el('span', 'num', e.label);
+    const when = el('span', 'when', e.stamp ? stamp(label, e.stamp, e.from) : label, el('span', 'sr', ` (${e.exact})`));
     when.title = e.exact;
     const mine = icon(kind);
     li.replaceChildren(mine, el('span', '', el('span', 'sr', `${t.historyKind[kind]}: `), e.text), when);
@@ -1887,7 +1887,7 @@ function render() {
 
   const errors = [];
   const reason = ({ kind, detail }) => (t.errors[kind] ?? t.errors.other)(detail);
-  if (state.githubError) errors.push(t.githubFailed(githubAt ? clock(githubAt) : null, reason(state.githubError)));
+  if (state.githubError) errors.push(t.githubFailed(githubAt ? shortTime(githubAt) : null, reason(state.githubError)));
   if (state.localError) errors.push(t.localFailed(reason(state.localError)));
   showError(errors.join(' '));
 
@@ -1938,10 +1938,17 @@ function localize() {
   }));
   $('lang').value = LANG;
 }
-function tickTimes() {
-  for (const node of document.querySelectorAll('[data-at]')) node.textContent = ago(Number(node.dataset.at));
-  $('updated').textContent = updatedAt ? clock(updatedAt) : '-';
-  $('checked').textContent = githubAt ? ago(githubAt) : '-';
+function showChecked() {
+  if (githubAt) stamp($('checked'), githubAt);
+  $('checked').title = githubAt ? fullTime.format(githubAt) : '';
+}
+// "Today" must not stay on a time once the day has changed.
+let today = new Date().toDateString();
+function refreshDay() {
+  const now = new Date().toDateString();
+  if (now === today) return;
+  today = now;
+  for (const node of document.querySelectorAll('[data-at]')) node.textContent = timeText(node);
 }
 
 localize();
@@ -1971,7 +1978,7 @@ function placeNow() {
 }
 narrow.addEventListener('change', placeNow);
 placeNow();
-setInterval(tickTimes, 1000);
+setInterval(refreshDay, 30_000);
 connection('offline', t.connecting);
 
 const events = new EventSource(`/events?repo=${REPO}`);
@@ -1980,14 +1987,13 @@ events.addEventListener('error', () => connection('offline', t.offline));
 events.addEventListener('state', (e) => {
   state = JSON.parse(e.data);
   githubAt = state.githubAt;
-  updatedAt = state.updatedAt;
   render();
   notifyNew();
-  tickTimes();
+  showChecked();
 });
 events.addEventListener('tick', (e) => {
   githubAt = JSON.parse(e.data).githubAt;
-  tickTimes();
+  showChecked();
 });
 </script>
 </body>

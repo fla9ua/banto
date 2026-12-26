@@ -796,6 +796,10 @@ test('a thread on a pull request is shown under its issue', () => {
   assert.deepEqual([record.n, record.title], [4, 'Issue 4']);
 });
 
+test('the page shows times of day, not how long ago', async () => {
+  assert.doesNotMatch(await source('./index.html'), /\bago\b|\u79d2\u524d|\u5206\u524d|\u6642\u9593\u524d|\u65e5\u524d(?!\u63d0)/);
+});
+
 test('the page puts comment text in as text only', async () => {
   assert.doesNotMatch(await source('./index.html'), /innerHTML|outerHTML|insertAdjacentHTML/);
 });

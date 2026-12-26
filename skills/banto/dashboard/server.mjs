@@ -898,7 +898,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     const viewers = new Set();
     let last = null;
     const list = () => targets.map((t) => t.collector.name());
-    const message = (json) => JSON.stringify({ ...JSON.parse(json), repos: list(), repoId: id, githubAt: collector.githubAt(), updatedAt: Date.now() });
+    const message = (json) => JSON.stringify({ ...JSON.parse(json), repos: list(), repoId: id, githubAt: collector.githubAt() });
     function publish() {
       const json = JSON.stringify(collector.snapshot());
       if (json === last) return;
