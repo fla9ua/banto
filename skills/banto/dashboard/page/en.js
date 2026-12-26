@@ -75,7 +75,7 @@ export const en = {
     context: (n) => `Conversation now: ${n} tokens`,
     contextLarge: 'The conversation is getting large',
     pmContext: (n) => `Main conversation now: ${n} tokens`,
-    pmContextLarge: 'Every response reads all of it again. Shorten it at the next good stopping point.',
+    pmContextLarge: 'Every response reads all of it again. Use /compact at the next good stopping point.',
     noAgents: 'No agents are running.',
     recent: 'Recent activity',
     noActivity: 'No activity yet.',
