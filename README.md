@@ -48,7 +48,7 @@ For the whole repository, you can see the time and estimated cost, with cost and
 
 - Claude Code (checked with 2.1.358)
 - Git, and a repository on github.com
-- [GitHub CLI](https://cli.github.com/) (`gh`) 2.94.0 or later, signed in. 2.94.0 is the release that added issue dependencies to `gh issue list`.
+- [GitHub CLI](https://cli.github.com/) (`gh`) 2.94.0 or later, signed in. 2.94.0 is the release that added issue dependencies to `gh issue list`. If your sign-in expires (the default for new sign-ins from 2.108.0), use 2.108.0 or later, which is not interrupted by Ctrl+C while it renews the sign-in.
 - Node.js 22.18+ or 24.2+
 
 ## Install
@@ -174,6 +174,13 @@ Claude Code [deletes old records](https://code.claude.com/docs/en/claude-directo
 - The screen is built from GitHub, git, Claude Code's records and [the saved numbers](#saved-numbers). Claude Code deletes records after 30 days by default, and the work history goes with them; raise `cleanupPeriodDays` in Claude Code's settings to keep it longer.
 - The dashboard loads up to 200 issues and 50 pull requests, and ties an agent to an issue through the branch name `issue-NUMBER-name`.
 - Checked: install and removal on macOS; the dashboard in Chromium-based browsers; automated tests on Linux, Windows and macOS in CI. Not checked: Safari, Firefox, the dashboard on a real Windows or Linux desktop, the system share menu on a phone, and GitHub Enterprise.
+
+## Troubleshooting
+
+- **"GitHub CLI is not signed in"**: run `gh auth login`. The dashboard keeps what it last showed and comes back without a restart. A watch for comments ends and Claude tells you; it has to be started again.
+- **Why sign-ins end**: from `gh` 2.108.0 a new sign-in expires, and `gh` renews it by itself. It ends if it is not used for a long time, if `gh` is killed while renewing, or if the same sign-in is copied to another machine ([cli/cli#15361](https://github.com/cli/cli/issues/15361)). Banto never reads the token, and never kills `gh`: when `gh` is slow, Banto only stops waiting.
+- **"could not save its renewed sign-in"**: a sandbox may keep `gh` from writing its settings or the system keyring. Start the dashboard outside it.
+- **"GitHub CLI is slow to answer"** that does not go away: a `gh` process is hanging. Banto starts no more than a few at a time; end it yourself once you know it is stuck.
 
 ## Uninstall
 

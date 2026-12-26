@@ -126,6 +126,8 @@ The user may also comment without being asked, on any open issue or pull request
 node "${CLAUDE_SKILL_DIR}/comments.mjs" watch
 ```
 
+**Signed out.** If the watch ends with exit code 3, `gh` is no longer signed in and **comments were not checked**. Do not report that there is nothing new. Tell the user why and ask them to run `gh auth login` in their own terminal (never sign in for them); once they have, start the watch again with the arguments it printed. The dashboard comes back by itself. A `post` that ends with code 3 was not sent: keep the text and post it again. Never put a time limit on `gh` that kills it (such as `timeout`): killing it while it renews its sign-in can lose the sign-in.
+
 **Replying.** Reply to every comment it lists under `owner`, then start it again with the arguments it printed. One reply may cover several (`--re 123456,123457`). The script writes the reply from three short texts:
 
 ```sh
