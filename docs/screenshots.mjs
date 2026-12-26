@@ -213,12 +213,25 @@ async function fakeRecords(dir, lang, history = false) {
 }
 
 // The full browser, not the headless shell, which always reports notifications as blocked. BROWSER=chrome uses an installed Chrome.
+// Opens the printed link, so that this browser can send.
+async function unlock(page, link) {
+  await page.goto(link);
+  await page.waitForSelector('#scopeRepo:not([disabled])');
+  await page.click('#settingsClose');
+}
+
 // The parts of the screen about one issue and about cost, cut out as they are.
-async function closeUps(page, url, tag) {
+async function closeUps(page, url, tag, link) {
+  await unlock(page, link);
   await page.goto(url);
   await page.waitForFunction(() => document.querySelectorAll('#agents li').length >= 2);
   // The exchanges with the owner.
   await page.locator('#decisionsBox').screenshot({ path: `${out}decisions-${tag}.png` });
+  // Answering from here: a choice put in the box, not sent.
+  await page.locator('#owner .choices button').first().click();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.mouse.move(0, 0);
+  await page.locator('#ownerBox').screenshot({ path: `${out}answer-${tag}.png` });
   // The usage section on the right: estimated cost and time.
   await page.locator('aside section:has(#totals)').screenshot({ path: `${out}cost-${tag}.png` });
   await page.click('button.card[data-n="5"]');
@@ -280,7 +293,7 @@ for (const lang of ['en', 'ja']) {
       locale: lang === 'ja' ? 'ja-JP' : 'en-US', colorScheme: scheme, viewport: { width: 1280, height: 2000 },
       deviceScaleFactor: 1.6, reducedMotion: 'reduce',
     });
-    await closeUps(await close.newPage(), url, `${lang}-${scheme}`);
+    await closeUps(await close.newPage(), url, `${lang}-${scheme}`, linkTo(url));
     await settingsPicture(await close.newPage(), linkTo(url), `${out}settings-${lang}-${scheme}.png`);
     await summary(close, longUrl, `${lang}-${scheme}`);
     await close.close();
@@ -288,6 +301,7 @@ for (const lang of ['en', 'ja']) {
     await context.grantPermissions(['notifications'], { origin: new URL(url).origin });
     const page = await context.newPage();
     page.on('pageerror', (e) => console.error(e.message));
+    await unlock(page, linkTo(url));
     await page.goto(url);
     await page.waitForSelector('#shareOpen:not([disabled])');
     await page.waitForFunction(() => document.querySelectorAll('#agents li').length >= 2);

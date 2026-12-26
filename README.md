@@ -112,7 +112,7 @@ Press **Settings** on the dashboard to choose what Banto does, for all repositor
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-en-dark.png">
-  <img width="440" alt="The settings screen: five settings with what each does and which value is in effect; one waits for the user's agreement" src="docs/images/settings-en-light.png">
+  <img width="440" alt="The settings screen: six settings with what each does and which value is in effect; one waits for the user's agreement" src="docs/images/settings-en-light.png">
 </picture>
 
 | Setting | Name for `settings.mjs` | Starts as | A change takes effect |
@@ -120,15 +120,16 @@ Press **Settings** on the dashboard to choose what Banto does, for all repositor
 | Work in parallel with worktrees | `worktrees` | On | from the next issue |
 | Ask before the first push and merge | `confirm_first_merge` | On | at the next push or merge |
 | Take decisions in issue comments | `comment_decisions` | On | from the next issue |
+| Send answers from the dashboard | `answer_here` | On | right away |
 | Save the numbers | `save_numbers` | On | right away |
 | Count the main conversation | `count_main` | On | right away |
 
 - **Turning off the question before the first push and merge** takes effect only after Claude has asked you once in the Claude Code session. Asking before anything irreversible is not a setting and cannot be turned off.
-- **Changing settings on the page needs that link once per browser and address.** It works once, within an hour. After that the usual URL is enough, also after a restart. Other browsers, and other users of the computer, can only look. If the page says "view only", ask Claude for the link.
+- **Changing settings or sending comments from the page needs that link once per browser and address.** It works once, within an hour. After that the usual URL is enough, also after a restart. Other browsers, and other users of the computer, can only look. If the page says "view only", ask Claude for the link.
 - **Launch options come first**: with `--no-save`, `--save-dir` or `BANTO_NO_SAVE`, saving is fixed and the screen says so. `BANTO_SAVE_DIR` only names the folder.
 - **Turning saving off** stops it at once and hides the saved numbers; the files stay. When you turn it on again, work whose records still exist is saved too, including work done in between.
 - **Turning off the main conversation** leaves its share out of the screen and of what is saved, and its records are not read (unless another repository on the same dashboard counts it). Files saved before stay.
-- They are kept in `~/.banto/settings.json`, which only you can read, next to `key`, the file that lets your browser change them. `BANTO_HOME` moves the whole folder. A damaged file is left as it is: Banto then uses the starting values and tells you. To shut out every browser that has used a link, delete `key` and restart the dashboard.
+- They are kept in `~/.banto/settings.json`, which only you can read, next to `key`, the file that lets your browser change them. `BANTO_HOME` moves the whole folder. A damaged file is left as it is: Banto then uses the starting values and tells you. The key does not expire. To shut out every browser that has used a link, delete `key` and restart the dashboard.
 
 ## Answer on GitHub
 
@@ -138,6 +139,25 @@ When Claude needs a decision, it asks in a comment on the issue, with numbered c
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/decisions-en-dark.png">
   <img width="312" alt="Decisions: an answer being checked, a question waiting for an answer, and a decided one, each in a few lines" src="docs/images/decisions-en-light.png">
 </picture>
+
+### Answer from the dashboard
+
+Under "Needs you", press a choice to put it in the box, add a word if you like, and press **Send comment**. A question without numbered choices has the box only, and the details of any open issue let you send a word without being asked. The dashboard posts it with `gh`, as your own comment on the issue (or on the pull request where the question was asked), and Claude receives it like one written on GitHub.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-en-dark.png">
+  <img width="312" alt="Needs you: a question with two choices, the chosen one in the box, where it will be posted and under which name, and the button to send it" src="docs/images/answer-en-light.png">
+</picture>
+
+- **This comment is the only thing the dashboard writes to GitHub**, and only when you press the button. It cannot edit issues, merge or add labels, and Banto never reads your token.
+- Before sending you see the number and the account. If `gh` is signed out, or signed in to another account than the owner (`BANTO_OWNER`), there is no box, and the reason and a link to GitHub are shown.
+- It needs a browser that has opened [the settings link](#settings) once. Other browsers, and other users of the computer, get a link to GitHub instead.
+- A failed send keeps your text. If `gh` does not answer in time, the comment may have been posted: look on GitHub before sending again. Nothing is sent again by itself.
+- What you write is not stored in the browser; reloading the page clears it.
+- In a repository where Banto has not commented yet, a comment may not be taken as an instruction, and the box says so.
+- To turn it off, use the setting **Send answers from the dashboard**. It is also off while comment decisions are off.
+
+### How answers are picked up
 
 - **It resumes by itself only while the Claude Code session is open.** Claude waits with a small script in the background (it looks every 30 seconds, for up to 8 hours at a time). If the session is closed, your answer is read when you resume it.
 - Claude writes with your GitHub account, so its comments start with a "Banto: ..." heading and a hidden mark. A comment from your account without the mark counts as yours. Comments by other people are never treated as instructions.
@@ -157,7 +177,7 @@ It prints its URL (`http://127.0.0.1:4777/`, or the next free port). `--port N` 
 
 - **Graph**: issues from left to right in dependency order, with status, CI result and checked acceptance criteria. Cards open at full size and the graph scrolls when it does not fit. Zoom with the buttons, a trackpad pinch or Ctrl/Cmd + wheel (`+`, `-`, `0` when the graph has focus), and drag the empty space to move; the zoom is remembered per repository. A line that a longer path already implies is faint until you select one of its cards.
 - **What happens next**: what can start once something finishes, and what waits on you.
-- **Right column**: issues that need you, running agents and their latest step, decisions, recent activity, and usage.
+- **Right column**: issues that need you, running agents and their latest step, decisions, recent activity, and usage. You can [answer from here](#answer-from-the-dashboard).
 
 Extras such as finished prerequisites, the worktree and token counts are folded until you open them.
 
@@ -185,7 +205,7 @@ The dashboard reads:
 - Comments on issues and pull requests (those changed in the last 90 days), through `gh`, to show questions, your answers and the replies. They are kept in memory only, shown as short lines of plain text, and never included in shared pictures or text.
 - Worktrees, branches, the latest commits and the number of uncommitted files, through `git`
 
-It listens on `127.0.0.1` only, never writes to GitHub or your repository (comments are written by Claude, not by the dashboard), and collects no usage data. It writes only on your computer: [the numbers it saves](#saved-numbers), and [the settings](#settings) with their key. Its only network traffic of its own goes to GitHub through `gh`, which has [its own telemetry and opt-out](https://cli.github.com/telemetry). It has no login, so other users and programs on the same computer can open it. They cannot change settings, which needs a key that only your account can read; programs that run as you can read it.
+It listens on `127.0.0.1` only, writes nothing to GitHub except [the comments you send from it](#answer-from-the-dashboard), writes nothing to your repository, and collects no usage data. It writes only on your computer: [the numbers it saves](#saved-numbers), and [the settings](#settings) with their key. Its only network traffic of its own goes to GitHub through `gh`, which has [its own telemetry and opt-out](https://cli.github.com/telemetry). It has no login, so other users and programs on the same computer can open it. They cannot change settings or send comments, which need a key that only your account can read; programs that run as you can read it.
 
 This is about the dashboard. The work itself runs in Claude Code, which sends what Claude reads to the model as usual.
 

@@ -195,6 +195,13 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 #current .work + p { margin: 8px 0 0; }
 #current p { margin: 0; }
 .ask { margin: 2px 0 0; }
+.reply { margin-top: 8px; overflow-wrap: anywhere; }
+.reply textarea { display: block; width: 100%; padding: 6px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; resize: vertical; }
+.choices { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 6px; }
+.choices .btn { max-width: 100%; min-height: 30px; text-align: left; }
+.reply form .btn { min-height: 30px; }
+.reply form > .btn { margin-top: 6px; }
+.reply .btn[aria-disabled="true"] { cursor: default; border-color: var(--line); color: var(--muted); }
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .line { margin: 3px 0 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .line .mark { vertical-align: bottom; }
@@ -379,6 +386,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
     <section id="current"><h3 data-i18n="nowTitle"></h3><div id="currentBody"></div></section>
     <section id="criteria"><h3 data-i18n="criteriaTitle"></h3><ul id="criteriaList"></ul><p class="note muted" id="criteriaNote"></p></section>
     <section id="talk"><h3 data-i18n="decisionsTitle"></h3><ul id="talkList" class="records"></ul></section>
+    <section id="replyBox"><h3 data-i18n="replyTitle"></h3><div id="replySlot"></div></section>
     <section id="historyBox"><h3 data-i18n="historyTitle"></h3><p class="note muted" id="historyNote"></p><ol id="history" class="timeline"></ol><details id="historyMore" hidden><summary></summary><ol id="historyRest" class="timeline"></ol></details></section>
     <section id="relations"><div id="relationsBody"></div><details id="settled" hidden><summary></summary><div id="settledBody"></div></details></section>
     <section id="usage"><h3 data-i18n="usageTitle"></h3><div id="usageBody"></div><details id="usageMore" hidden><summary data-i18n="breakdown"></summary><div id="usageDetail"></div></details></section>
@@ -469,6 +477,7 @@ const ICONS = {
   other: [['circle', { cx: 12, cy: 12, r: 4 }]],
   unchecked: [['circle', { cx: 12, cy: 12, r: 10 }]],
   banto: [['path', { d: 'M12 8V4H8' }], ['rect', { x: 4, y: 8, width: 16, height: 12, rx: 2 }], ['path', { d: 'M2 14h2' }], ['path', { d: 'M20 14h2' }], ['path', { d: 'M15 13v2' }], ['path', { d: 'M9 13v2' }]],
+  send: [['path', { d: 'M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z' }], ['path', { d: 'm21.854 2.147-10.94 10.939' }]],
   external: [['path', { d: 'M15 3h6v6' }], ['path', { d: 'M10 14 21 3' }], ['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }]],
 };
 // The server fills in the product name. Rename it in server.mjs.
@@ -501,6 +510,39 @@ const MESSAGES = {
     said: { question: 'Banto: question', answer: 'Owner: answer', comment: 'Owner: comment', reply: 'Banto: decision' },
     answerLink: 'Answer in a comment',
     onGitHub: 'Read on GitHub',
+    replyTitle: 'Send a comment',
+    reply: {
+      label: (n) => `Your comment on #${n}`,
+      choices: 'Choices (pressing one puts it in the box; nothing is sent yet)',
+      choice: (n, text) => `${n} (${text})`,
+      to: (n, login) => `Posted on #${n} as a comment by @${login}.`,
+      limit: 'Releases, billing, deleting and the like cannot be approved here.',
+      notBegun: `${PRODUCT} has not commented in this repository yet, so Claude may not take this as an instruction.`,
+      send: 'Send comment',
+      sending: 'Sending.',
+      sent: 'Sent.',
+      why: {
+        off: 'Sending from here is turned off in the settings.',
+        comments: 'Claude is not reading comments (turned off in the settings). Answer in the Claude Code session.',
+        signin: 'GitHub CLI is not signed in, so nothing can be sent. Run `gh auth login`.',
+        account: (owner, login) => `GitHub CLI is signed in as @${login}, but the owner is @${owner} (BANTO_OWNER). A comment from here would not count as an answer.`,
+        locked: 'This browser cannot send. Ask Claude in the session for the settings link and open it once.',
+        closed: 'This issue is closed, so nothing can be sent from here.',
+      },
+      failed: {
+        auth: 'Not posted: GitHub CLI is not signed in. Run `gh auth login`, then send again.',
+        forbidden: 'Not posted: GitHub refused it (no permission, a locked conversation or a rate limit).',
+        notfound: 'Not posted: GitHub could not find it. Check that this account can reach the repository.',
+        rejected: 'Not posted: GitHub did not accept it.',
+        missing: 'Not posted: GitHub CLI (gh) was not found.',
+        unreachable: 'Not posted: GitHub could not be reached. Try again.',
+        unsure: 'It may or may not have been posted. Check on GitHub before sending it again.',
+        offline: 'No reply from the dashboard. Check on GitHub whether it was posted.',
+        account: 'Not posted: GitHub CLI has switched accounts. Check the name shown, then send again.',
+        mark: 'Not posted: the text has Banto’s hidden mark (<!-- banto:), so it would pass for Claude’s. Remove it.',
+        other: 'Not posted.',
+      },
+    },
     agentsTitle: 'Running agents',
     noAgents: 'No agents are running.',
     recent: 'Recent activity',
@@ -778,6 +820,39 @@ const MESSAGES = {
     said: { question: 'Banto: 質問', answer: 'オーナー: 回答', comment: 'オーナー: コメント', reply: 'Banto: 方針' },
     answerLink: 'コメントで答える',
     onGitHub: 'GitHubで読む',
+    replyTitle: 'コメントを送る',
+    reply: {
+      label: (n) => `#${n} へのコメント`,
+      choices: '選択肢(押すと入力欄に入ります。まだ送りません)',
+      choice: (n, text) => `${n}(${text})`,
+      to: (n, login) => `#${n} に、@${login} のコメントとして投稿します。`,
+      limit: '公開、課金、削除などの承認はここではできません。',
+      notBegun: `このリポジトリに${PRODUCT}はまだコメントしていないため、Claudeが指示として扱わないことがあります。`,
+      send: 'コメントを送る',
+      sending: '送っています。',
+      sent: '送りました。',
+      why: {
+        off: '設定で、ここからの送信はオフになっています。',
+        comments: 'Claudeはコメントを読まない設定です。Claude Codeの画面で答えてください。',
+        signin: 'GitHub CLIにログインしていないため、送れません。`gh auth login` を実行してください。',
+        account: (owner, login) => `GitHub CLIは @${login} でログインしていますが、オーナーは @${owner} です(BANTO_OWNER)。ここから送っても、答えとして扱われません。`,
+        locked: 'このブラウザからは送れません。Claude Codeの画面でClaudeに設定用のリンクを頼み、一度開いてください。',
+        closed: 'このIssueは閉じているため、ここからは送れません。',
+      },
+      failed: {
+        auth: '投稿していません。GitHub CLIにログインしていません。`gh auth login` のあと、もう一度送ってください。',
+        forbidden: '投稿していません。GitHubに断られました(権限がない、会話がロックされている、または回数の上限)。',
+        notfound: '投稿していません。GitHubで見つかりません。このアカウントでリポジトリを開けるか確認してください。',
+        rejected: '投稿していません。GitHubが受け付けませんでした。',
+        missing: '投稿していません。GitHub CLI(gh)が見つかりません。',
+        unreachable: '投稿していません。GitHubに接続できませんでした。もう一度送ってください。',
+        unsure: '投稿されたかもしれません。もう一度送る前に、GitHubで投稿されたか確認してください。',
+        offline: 'ダッシュボードから返事がありません。投稿されたか、GitHubで確認してください。',
+        account: '投稿していません。GitHub CLIのアカウントが切り替わりました。名義を確認して、もう一度送ってください。',
+        mark: '投稿していません。文にBantoの目印(<!-- banto:)があると、Claudeのコメントに見えます。取り除いてください。',
+        other: '投稿していません。',
+      },
+    },
     agentsTitle: 'いま動いている担当',
     noAgents: '動いている担当はいません。',
     recent: '最近の動き',
@@ -1723,23 +1798,25 @@ function renderSide() {
   const talking = new Map();
   // A comment nobody asked for is not the owner's turn, so it stays in the decisions only.
   for (const r of state.decisions) if (r.question && r.state !== 'replied' && !talking.has(r.n)) talking.set(r.n, r);
+  // An issue being written to stays listed, so that no update takes the draft away.
+  const writing = (n) => !!(drafts.get(n)?.text || drafts.get(n)?.sending);
   const owner = state.issues
-    .filter((i) => i.status === 'owner' || (talking.has(i.n) && i.status !== 'done' && i.status !== 'dropped'))
+    .filter((i) => i.status === 'owner' || writing(i.n) || (talking.has(i.n) && i.status !== 'done' && i.status !== 'dropped'))
     .map((i) => {
       const r = talking.get(i.n);
-      return { n: i.n, title: i.title, state: r?.state, summary: r?.question, url: r?.url, ask: state.answering ? t.answerLink : t.onGitHub };
+      const reply = !!openQuestion(i.n) || writing(i.n) || !!drafts.get(i.n)?.note;
+      return { n: i.n, title: i.title, state: r?.state, summary: r?.question, reply };
     });
-  keyed($('owner'), owner, (i) => i.n, () => el('li', '', cardButton('link'), el('div')), (li, i) => {
-    const [button, more] = li.children;
+  keyed($('owner'), owner, (i) => i.n, () => el('li', '', cardButton('link'), el('div'), el('div')), (li, i) => {
+    const [button, more, slot] = li.children;
     button.dataset.n = i.n;
     fill(button, el('span', 'mark s-owner', icon('owner'), `#${i.n}`), ' ', el('span', 'name', i.title));
-    const link = i.state === 'asked' && external(i.url, i.ask);
-    if (link) link.dataset.key = `answer-${i.n}`;
     fill(more,
       i.summary ? el('p', 'ask clamp', i.summary) : null,
-      i.state === 'answered' ? mark('running', t.talk.answered, 's-working') : null,
-      link || null);
+      i.state === 'answered' ? mark('running', t.talk.answered, 's-working') : null);
+    mount(slot, i.reply ? replyNode('list', i.n) : null);
   });
+  for (const i of owner) if (i.reply) replyNode('list', i.n).draw();
   $('noOwner').hidden = owner.length > 0;
   $('ownerBox').toggleAttribute('data-any', owner.length > 0);
 
@@ -1899,6 +1976,12 @@ function renderDetail() {
   const talk = state.decisions.filter((r) => r.n === i.n);
   $('talk').hidden = !talk.length;
   drawRecords($('talkList'), talk, false);
+
+  const closed = i.status === 'done' || i.status === 'dropped';
+  $('replyBox').hidden = closed && !drafts.get(i.n)?.text && !drafts.get(i.n)?.note;
+  const reply = replyNode('detail', i.n);
+  mount($('replySlot'), reply);
+  reply.draw();
 
   const settled = i.blockedBy.filter((n) => byId.get(n)?.status === 'done');
   const next = state.issues.filter((x) => x.blockedBy.includes(i.n) && x.status !== 'done' && x.status !== 'dropped').map((x) => x.n);
@@ -2319,8 +2402,10 @@ async function loadSettings(clear) {
     if (!ok) throw new Error();
     if (sending) return; // the answer to the change is newer
     setup = data;
+    unlocked = data.unlocked;
     if (clear) $('settingsStatus').textContent = '';
     drawSettings();
+    if (state) render();
   } catch {
     $('settingsStatus').textContent = t.setup.failed.offline;
   }
@@ -2610,6 +2695,180 @@ function setUpSummary() {
   dialog.addEventListener('close', () => { if (!jumping) $('summaryOpen').focus({ preventScroll: true }); });
 }
 
+// ---------- Comments sent from here ----------
+
+// What is being written, by issue. Kept in memory only, apart from the elements, so that updates never lose it.
+const drafts = new Map();
+const draftOf = (n) => drafts.get(n) ?? drafts.set(n, { text: '', id: null, sending: false, note: null }).get(n);
+const replyNodes = new Map();
+let unlocked = null; // whether the server accepts this browser's key
+
+const openQuestion = (n) => state.decisions.find((r) => r.n === n && r.state === 'asked' && r.question);
+// Where the comment goes, and its page on GitHub.
+function targetOf(n) {
+  const asked = openQuestion(n);
+  const issue = state.issues.find((i) => i.n === n);
+  return {
+    n: asked?.thread ?? n,
+    url: asked?.url ?? state.decisions.find((r) => r.n === n)?.url ?? issue?.url ?? '',
+    choices: (asked?.choices ?? []).map((c) => t.reply.choice(c.n, c.text.replace(/[.\u3002]$/, ''))),
+    closed: !issue || issue.status === 'done' || issue.status === 'dropped',
+  };
+}
+// Why nothing can be sent now, or null.
+const blockerOf = (target) => state.answer.blocked
+  ?? (target.closed ? 'closed' : unlocked === null ? 'loading' : unlocked ? null : 'locked');
+
+async function checkKey() {
+  if (!(await pageKey)) unlocked = false;
+  else {
+    try {
+      const { ok, data } = await send(setupPath);
+      if (ok) unlocked = data.unlocked;
+    } catch { return; } // asked again when the connection is back
+  }
+  if (state) render();
+}
+
+function drawReplies() {
+  for (const node of replyNodes.values()) if (node.isConnected) node.draw();
+}
+
+async function sendReply(n) {
+  const d = draftOf(n);
+  const target = targetOf(n);
+  if (d.sending || !d.text.trim() || blockerOf(target)) return;
+  d.sending = true;
+  d.note = null;
+  // The same id until the server has answered, so that a lost answer cannot post twice.
+  d.id ??= crypto.randomUUID();
+  drawReplies();
+  try {
+    const { ok, data } = await send(`/answer?repo=${REPO}`, JSON.stringify({ n: target.n, text: d.text, id: d.id }));
+    d.id = null;
+    if (ok) {
+      d.text = '';
+      d.note = { sent: true, url: data.url ?? target.url };
+    } else {
+      if (data.error === 'locked') unlocked = false;
+      d.note = { error: data.error, url: target.url };
+    }
+  } catch {
+    d.note = { error: 'offline', url: target.url };
+  }
+  d.sending = false;
+  render();
+}
+
+// One box per issue and place, made once and then only updated.
+function replyNode(where, n) {
+  const key = `${where}:${n}`;
+  if (replyNodes.has(key)) return replyNodes.get(key);
+  const say = t.reply;
+  const node = el('div', 'reply');
+  const choices = el('div', 'choices');
+  choices.setAttribute('role', 'group');
+  choices.setAttribute('aria-label', say.choices);
+  const input = el('textarea');
+  input.rows = where === 'list' ? 2 : 3;
+  input.maxLength = 2000;
+  input.autocomplete = 'off';
+  input.dataset.key = `reply-${n}`;
+  const to = el('p', 'note');
+  to.id = `reply-to-${where}-${n}`;
+  const limit = el('p', 'note muted', say.limit);
+  limit.id = `reply-limit-${where}-${n}`;
+  input.setAttribute('aria-describedby', `${to.id} ${limit.id}`);
+  const notBegun = el('p', 'note s-owner', say.notBegun);
+  const button = el('button', 'btn', icon('send'), say.send);
+  button.type = 'submit';
+  button.dataset.key = `send-${n}`;
+  const form = el('form', '', choices, input, to, limit, notBegun, button);
+  const why = el('p', 'note');
+  const status = el('p', 'note');
+  status.setAttribute('role', 'status');
+  const link = el('p', 'note');
+  node.append(form, why, status, link);
+
+  const edit = (text) => {
+    Object.assign(draftOf(n), { text, id: null, note: null });
+    drawReplies();
+  };
+  input.addEventListener('input', () => edit(input.value));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendReply(n);
+  });
+  // A choice replaces the one chosen before and keeps the words added after it.
+  const choose = (text) => {
+    const d = draftOf(n);
+    if (d.sending) return;
+    const before = targetOf(n).choices.find((c) => d.text.startsWith(c));
+    edit((before ? text + d.text.slice(before.length) : d.text ? `${text} ${d.text}` : text).slice(0, input.maxLength));
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  };
+
+  node.draw = () => {
+    const d = draftOf(n);
+    const target = targetOf(n);
+    const blocked = blockerOf(target);
+    // In the list, the box goes away once answered; the detail pane always offers a further word.
+    const wanted = where === 'detail' || !!openQuestion(n) || !!d.text || d.sending;
+    // What has been written stays in sight even when it cannot be sent.
+    form.hidden = !wanted || (!!blocked && !d.text);
+    const sig = JSON.stringify(target.choices);
+    if (choices.sig !== sig) {
+      choices.sig = sig;
+      choices.hidden = !target.choices.length;
+      choices.replaceChildren(...target.choices.map((text, k) => {
+        const b = el('button', 'btn', text);
+        b.type = 'button';
+        b.dataset.key = `choice-${n}-${k}`;
+        b.addEventListener('click', () => choose(text));
+        return b;
+      }));
+    }
+    input.setAttribute('aria-label', say.label(target.n));
+    input.placeholder = say.label(target.n);
+    if (input.value !== d.text) input.value = d.text;
+    input.readOnly = d.sending;
+    to.textContent = state.answer.login ? say.to(target.n, state.answer.login) : '';
+    notBegun.hidden = state.answer.begun;
+    button.setAttribute('aria-disabled', !!blocked || d.sending || !d.text.trim());
+
+    const reason = !wanted || !blocked || blocked === 'loading' ? ''
+      : blocked === 'account' ? say.why.account(state.answer.owner, state.answer.login) : say.why[blocked];
+    why.hidden = !reason;
+    why.textContent = reason;
+    const result = d.sending ? say.sending : !d.note ? '' : d.note.sent ? say.sent : say.failed[d.note.error] ?? say.failed.other;
+    const resultSig = JSON.stringify([result, d.note?.url]);
+    if (status.sig !== resultSig) {
+      status.sig = resultSig;
+      status.className = d.note && !d.note.sent ? 'note s-owner' : 'note';
+      const there = d.note?.url ? external(d.note.url, t.onGitHub) : null;
+      if (there) there.dataset.key = `result-${n}`;
+      status.replaceChildren(...[result, there && ' ', there].filter(Boolean));
+    }
+    // The way to GitHub is at hand, unless the result just above already offers it.
+    const label = openQuestion(n) && state.answering && blocked && blocked !== 'loading' ? t.answerLink : t.onGitHub;
+    link.hidden = !target.url || !!d.note?.url || (where === 'list' && !openQuestion(n));
+    const linkSig = JSON.stringify([target.url, label]);
+    if (link.sig !== linkSig) {
+      link.sig = linkSig;
+      const a = external(target.url, label);
+      a.dataset.key = `answer-${n}`;
+      link.replaceChildren(a);
+    }
+  };
+  replyNodes.set(key, node);
+  return node;
+}
+// Puts a box into its slot without moving one that is already there, which would take the focus away.
+function mount(slot, node) {
+  if (slot.firstChild !== node) slot.replaceChildren(...(node ? [node] : []));
+}
+
 // ---------- Notifications ----------
 
 let seenAlerts = null;
@@ -2774,7 +3033,7 @@ $('lang').addEventListener('change', (e) => {
 $('close').prepend(icon('close'));
 $('close').addEventListener('click', closeDetail);
 // Escape closes an open dialog by itself, and then leaves the detail pane alone.
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeDetail(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && !document.querySelector('dialog[open]')) closeDetail(); });
 setUpSharing();
 setUpSummary();
 setUpView();
@@ -2798,7 +3057,10 @@ setInterval(refreshDay, 30_000);
 connection('offline', t.connecting);
 
 const events = new EventSource(`/events?repo=${REPO}`);
-events.addEventListener('open', () => connection('online', t.online));
+events.addEventListener('open', () => {
+  connection('online', t.online);
+  checkKey();
+});
 events.addEventListener('error', () => connection('offline', t.offline));
 events.addEventListener('state', (e) => {
   state = JSON.parse(e.data);

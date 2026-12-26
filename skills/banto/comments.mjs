@@ -15,6 +15,7 @@ const LOOKBACK_MS = 90 * 86_400_000; // how far back a first look goes
 const BODY_CHARS = 4000;
 const BACKOFF_MAX_MS = 300_000;
 const LOW_QUOTA = 500;
+const CHOICES_MAX = 9;
 
 // ---------- Judgements (pure functions) ----------
 
@@ -133,6 +134,26 @@ export function decisionsOf(comments, open = new Set(), olderMark = null) {
   return all.sort((a, b) => b.at.localeCompare(a.at));
 }
 
+// The numbered choices of a question: the first list counting up from 1 with two or more items.
+export function choicesOf(body) {
+  let fence = false;
+  let list = [];
+  for (const line of String(body ?? '').split(/\r?\n/)) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    else if (!fence) {
+      const [, number, text] = /^ {0,3}(\d{1,2})[.)]\s+(\S.*)$/.exec(line) ?? [];
+      if (Number(number) === list.length + 1) list.push({ n: list.length + 1, text: text.trim() });
+      else if (number === '1') list = [{ n: 1, text: text.trim() }];
+      // Blank and indented lines belong to the item above; anything else ends the list.
+      else if (/^\S/.test(line)) {
+        if (list.length > 1) break;
+        list = [];
+      }
+    }
+  }
+  return list.length > 1 ? list.slice(0, CHOICES_MAX) : [];
+}
+
 // ---------- Writing ----------
 
 const HEADINGS = {
@@ -232,6 +253,9 @@ export async function markBefore(run, { repo, before, who }) {
 }
 
 export const loginOf = async (run) => (await run(['api', 'user', '--jq', '.login'])).trim();
+
+// The one call that writes. run takes the arguments of gh and { input }.
+export const postComment = (run, { repo, n, body }) => run(['api', `${base(repo)}/issues/${n}/comments`, '--input', '-'], { input: JSON.stringify({ body }) });
 
 // ---------- Waiting ----------
 
@@ -375,7 +399,7 @@ async function main(argv) {
       : values['body-file'] ? await readFile(values['body-file'], 'utf8')
         : Buffer.concat(await process.stdin.toArray()).toString('utf8');
     const body = formatComment(kind, text, { lang: values.lang, re: values.re?.split(',') });
-    const made = JSON.parse(await ghRun(['api', `${base(values.repo)}/issues/${number}/comments`, '--input', '-'], { input: JSON.stringify({ body }) })
+    const made = JSON.parse(await postComment(ghRun, { repo: values.repo, n: number, body })
       .catch((e) => {
         if (e.kind === 'gh-timeout') e.message += '. The comment may still be posted: look before posting it again';
         else if (SIGNED_OUT.includes(e.kind)) e.message = `Not posted: GitHub CLI is not signed in (${e.message}). The user has to run gh auth login`;
