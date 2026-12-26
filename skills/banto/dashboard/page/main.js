@@ -48,7 +48,7 @@ export function render() {
     $('repo').replaceChildren(state.github?.url ? external(state.github.url, state.repo) : state.repo);
     $('repo').sig = heading;
   }
-  $('shareOpen').disabled = !state.loaded;
+  $('shareOpen').disabled = !state.ready;
   // Ready: GitHub and the local records have both been read once.
   $('summaryOpen').disabled = !state.ready;
   if (state.roadmap) {

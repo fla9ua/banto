@@ -1,8 +1,9 @@
 // Collection: GitHub, git and the records.
 import { fetchComments, parseComment, createReviewReader, needsOlderMark, markBefore, startOf, postComment } from '../comments.mjs';
+import { storyOf } from '../story.mjs';
 import { runGh, SIGNED_OUT } from '../gh.mjs';
 import { failureOf } from './answer.mjs';
-import { MAIN_WAIT_MS, COMMENTS_MS, POST_MS, COMMENTS_DAYS, VIEW_MS, ISSUE_LIMIT, ACTIVE_MS, HISTORY_SHOWN, CLOSED_LIMIT, COUNTS_MS } from './config.mjs';
+import { MAIN_WAIT_MS, COMMENTS_MS, POST_MS, COMMENTS_DAYS, VIEW_MS, ISSUE_LIMIT, ACTIVE_MS, HISTORY_SHOWN, CLOSED_LIMIT, COUNTS_MS, WARM_MS } from './config.mjs';
 import { clip, parseWorktrees, issueOfBranch, slashes } from './judge.mjs';
 import { createMainReader, mainUsageOf, mainLimitsOf } from './pm.mjs';
 import { usageOf, costOf, costPartsOf, PRICES_CHECKED } from './prices.mjs';
@@ -102,7 +103,11 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     commentsAt = Date.now();
   }
 
-  async function refreshGithub() {
+  // Calls that overlap share one reading.
+  let githubTurn = null;
+  const refreshGithub = () => (githubTurn ??= readGithub().finally(() => { githubTurn = null; }));
+
+  async function readGithub() {
     try {
       if (Date.now() - viewedAt > VIEW_MS) await refreshView();
       // Asking for rate_limit does not use up the quota.
@@ -211,24 +216,44 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     const listed = github.issues.filter(isDone).length;
     // Days are counted from the list; when it is short of the total, ask for the closed issues alone.
     const closed = counts && counts.done > listed
-      ? await run('gh', ['issue', 'list', '--state', 'closed', '--search', 'sort:updated-desc', '--limit', String(CLOSED_LIMIT), '--json', 'number,state,stateReason,labels,closedAt'], repo)
+      ? await run('gh', ['issue', 'list', '--state', 'closed', '--search', 'sort:updated-desc', '--limit', String(CLOSED_LIMIT), '--json', 'number,title,state,stateReason,labels,closedAt'], repo)
         .then(JSON.parse).catch(() => undefined)
       : undefined;
     return { counts, closed };
   }
 
+  // Until the records and the comments have been read once, amounts would come out too small and a summary
+  // would seem to be missing. With no page open nothing else may be reading, so this starts it.
+  let warmedAt = 0;
+  let warming = null;
+  function warm() {
+    if (warming || Date.now() - warmedAt < WARM_MS) return;
+    warmedAt = Date.now();
+    warming = (commentsAt ? Promise.resolve() : refreshGithub()).then(() => refreshLocal(Infinity)).finally(() => { warming = null; });
+  }
+
   async function totals(timeZone) {
-    if (!counted || Date.now() - counted.at > COUNTS_MS) {
+    const reading = !ready || (mainReading && countsMain(github.id));
+    if (reading || !commentsAt) warm();
+    if (github.at !== null && (!counted || Date.now() - counted.at > COUNTS_MS)) {
       const asked = counted = { at: Date.now(), promise: fetchCounts() };
       // A failure is asked again next time.
       asked.promise.then(({ counts }) => { if (!counts && counted === asked) counted = null; });
     }
-    const { counts, closed } = await counted.promise;
+    const { counts, closed } = github.at === null ? { counts: null } : await counted.promise;
     // What a setting has just turned off is left out at once, before the next local read.
     const [countingMain, kept] = [countsMain(github.id), saving()];
     const { tied, pm } = shares(github.issues, local.agents.filter((a) => kept || !a.saved), countingMain ? main : []);
     return {
       ...buildTotals({ issues: github.issues.filter((i) => !i.labels?.some((l) => l.name === 'roadmap')), prs: github.prs, closed, agents: tied, pm, counts, timeZone }, { usageOf, costOf, costPartsOf }),
+      reading,
+      failed: !!github.error && (reading || !commentsAt),
+      repoUrl: github.url,
+      story: commentsAt ? storyOf({
+        comments: [...comments.values()],
+        roadmaps: github.issues.filter((i) => i.labels?.some((l) => l.name === 'roadmap')).map((i) => i.number),
+        done: (closed ?? github.issues).filter(isDone),
+      }) : null,
       pmReading: mainReading && countingMain,
       countingMain,
       pricesChecked: PRICES_CHECKED,

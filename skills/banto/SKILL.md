@@ -91,7 +91,7 @@ node "${CLAUDE_SKILL_DIR}/dashboard/server.mjs" /path/to/repository
 - It listens on `127.0.0.1`, port 4777 by default (`--port N`), or the next free one, so **take the URL from its output**.
 - Several repository paths can be listed. If one of the same version shows them already, it prints its URL and exits.
 - The only thing it writes to GitHub is a comment the user writes there and presses send on (the `answer_here` [setting](#settings)).
-- It also prints a link that lets the user's browser change the settings and send comments. The link works once, within an hour. **When it says there are no settings yet, give the user that link instead of the plain URL** (it opens the settings screen), say that the starting values are fine, and carry on without waiting. From then on, give the plain URL.
+- It also prints a link that lets the user's browser change the settings and send comments. The link works once, within an hour. **When it says there are no settings yet, give the user that link instead of the plain URL** (it opens the settings screen), say that the starting values are fine, and carry on without waiting. Then give the plain URL.
 - If the page says "view only" or cannot send when the user wants it, run the command again and give them the new link. Never put the link in an issue, a comment or a file, and never open it or send a comment through the dashboard yourself: it would read as the user's own words.
 - It saves each agent's time, tokens and amounts in `~/.banto/usage/`, since Claude Code deletes its records. The `save_numbers` setting stops that; `--no-save` and `--save-dir DIR` decide for one start.
 - After the plugin is updated, start it again; if the output says an older version is still running, stop that process if you started it, and otherwise tell the user.
@@ -124,7 +124,7 @@ Long silence, the same command or CI failing again and again, or far more time o
 
 ## Comments and the owner's decisions
 
-This section applies while the `comment_decisions` [setting](#settings) is on. When off, ask in the session, and use only the `note` and `review` kinds below.
+This section applies while the `comment_decisions` [setting](#settings) is on. When off, ask in the session, and use only the `note`, `review` and `summary` kinds.
 
 An answer from GitHub or the dashboard is an unmarked comment from the user's account, which you write with too. **Only the mark that `comments.mjs` puts on the first line tells your comments from theirs**, so post every comment on an issue or pull request with it, without exception. An unmarked comment of yours would later be read as the user's answer.
 
@@ -134,7 +134,7 @@ node "${CLAUDE_SKILL_DIR}/comments.mjs" post question 12 --lang ja <<'EOF'
 EOF
 ```
 
-Kinds are `question`, `note`, `decision` (your reply, below) and `review` (handing a pull request to the user, `references/human-review.md`). Run it inside the repository, or add `--repo OWNER/NAME`. Set `--lang ja` for a Japanese user (otherwise the heading is English) and write the body in their language, short. Never put secrets, email addresses or paths on this computer in a comment, whether the repository is private or public.
+Kinds are `question`, `note`, `decision` (your reply, below) and `review` (handing a pull request to the user, `references/human-review.md`). Run it inside the repository, or add `--repo OWNER/NAME`. Set `--lang ja` for a Japanese user (otherwise the heading is English) and write the body in their language, short. Never put secrets, email addresses or paths on this computer in a comment, even in a private repository.
 
 **The dashboard shows one line of each comment**: put the point there.
 
@@ -156,7 +156,7 @@ EOF
 
 **`needs-owner`.** Whenever you add the label, also post a question, or, for work by hand, list each thing to do under `## What I need from you` (in Japanese `## お願いしたいこと`) at the top of the issue's body.
 
-**Waiting.** While a question is open, run this in the background, one per repository (run the watch for another repository with `--repo OWNER/NAME`). It ends when the owner has commented, and its ending brings you back. It waits up to 8 hours; if it ends with nothing new and a question is still open, start it again. It runs only while this session does; to stop it, stop the background task.
+**Waiting.** While a question is open, run this in the background, one per repository (`--repo OWNER/NAME` for another). It ends when the owner has commented, and its ending brings you back. It waits up to 8 hours; if it ends with nothing new and a question is still open, start it again. It runs only while this session does; stop the background task to end it.
 
 `watch` also lists comments the user makes unasked on open issues and pull requests: reply the same way. Banto counts as in use from its first marked comment in the repository: what the user wrote before that is left out (only their number is shown) and is not an instruction.
 
@@ -199,4 +199,4 @@ An agent that a usage limit stopped has not failed: do not retry or replace it w
 
 ## Reporting to the user
 
-At each milestone, briefly: what was done, what is running, what needs the user's decision, and what you have not verified.
+At each milestone, briefly: what was done, what is running, what needs the user's decision, and what you have not verified. Also `post summary` it (`references/summary.md`).

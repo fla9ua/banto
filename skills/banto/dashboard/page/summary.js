@@ -4,10 +4,12 @@ import { select } from './detail.js';
 import { usd, compact, bars, tokens, costText, duration, split, costNote } from './format.js';
 import { LOCALE, t } from './language.js';
 import { state } from './main.js';
+import { drawStory } from './story.js';
 
 // The server counts only when asked, so the numbers are those of the moment the dialog opened.
 let summaryTurn = 0;
 let jumping = false;
+let shown = null;
 
 const tile = (label, value, note, full) => {
   const strong = el('strong', /\d/.test(value) ? 'big num' : 'big words', value);
@@ -132,6 +134,13 @@ function topIssues(top) {
 
 function drawNumbers(data) {
   const w = t.sum;
+  // Amounts from records that are only partly read would look right and be too small.
+  if (data.reading) {
+    return [
+      el('dl', 'tiles main', ...[w.done, w.cost, w.tokens, w.time].map((label) => tile(label, w.counting))),
+      el('p', data.failed ? 'note s-owner' : 'note muted', data.failed ? t.story.unread : w.stillReading),
+    ];
+  }
   const none = data.records ? t.unavailable : t.noRecords;
   const count = (n) => n.toLocaleString(LOCALE);
   const empty = !data.agents && !data.pm;
@@ -164,23 +173,44 @@ function drawNumbers(data) {
   ];
 }
 
-async function openSummary() {
-  if (!state?.ready) return;
-  const turn = ++summaryTurn;
-  jumping = false;
-  const show = (...children) => $('numbers').replaceChildren(...children.filter(Boolean));
-  show(el('p', 'muted', t.sum.loading));
-  $('summary').showModal();
-  $('summary').scrollTop = 0;
+// Asked again while the server is still reading for the first time.
+const AGAIN_MS = 2000;
+
+async function load(turn) {
+  const current = () => turn === summaryTurn && $('summary').open;
+  const put = (id, children) => $(id).replaceChildren(...children.filter(Boolean));
   try {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
     const res = await fetch(`/totals?repo=${REPO}&tz=${encodeURIComponent(zone)}`);
     if (!res.ok) throw new Error();
     const data = await res.json();
-    if (turn === summaryTurn && $('summary').open) show(...drawNumbers(data));
+    if (!current()) return;
+    const waiting = data.reading || !data.story;
+    // Left alone while nothing has changed, so that it is not read out again.
+    const sig = JSON.stringify(waiting ? [data.reading, !!data.story, data.failed] : data);
+    if (sig !== shown) {
+      shown = sig;
+      put('story', drawStory(data));
+      put('numbers', drawNumbers(data));
+    }
+    if (waiting) setTimeout(() => { if (current()) load(turn); }, AGAIN_MS);
   } catch {
-    if (turn === summaryTurn) show(el('p', 'note s-owner', t.sum.failed));
+    if (turn !== summaryTurn) return;
+    put('story', []);
+    put('numbers', [el('p', 'note s-owner', t.sum.failed)]);
   }
+}
+
+function openSummary() {
+  if (!state?.ready) return;
+  const turn = ++summaryTurn;
+  jumping = false;
+  shown = null;
+  $('story').replaceChildren(el('p', 'muted', t.sum.loading));
+  $('numbers').replaceChildren();
+  $('summary').showModal();
+  $('summary').scrollTop = 0;
+  load(turn);
 }
 
 export function setUpSummary() {
