@@ -73,6 +73,10 @@ const SEARCH_CRITERIA = [
 ];
 
 // Work finished on earlier days, for the summary picture only: days ago, English title, Japanese title, thousands of output tokens
+const RULES = {
+  en: '- When a screen changes, attach a phone-width picture to the pull request.\n- Give hard issues to opus.\n- Start no new agents between 22:00 and 07:00.\n',
+  ja: '- 画面を変えたら、スマホ幅の画像をPRに付ける\n- 難しいIssueは opus に任せる\n- 22時から7時は、新しい担当を始めない\n',
+};
 const EARLIER = [
   [11, 'Choose the app framework', 'アプリの土台を選ぶ', 22], [10, 'Show the list of recipes', 'レシピの一覧を表示する', 35],
   [10, 'Add a recipe by hand', 'レシピを手で追加する', 58], [8, 'Edit and delete recipes', 'レシピを編集・削除する', 41],
@@ -283,6 +287,9 @@ const browser = await chromium.launch({ channel: process.env.BROWSER || 'chromiu
 for (const lang of ['en', 'ja']) {
   const projectsDir = await mkdtemp(join(tmpdir(), 'banto-demo-'));
   await fakeRecords(projectsDir, lang);
+  // The user's own rules, shown on the settings screen.
+  await mkdir(join(projectsDir, 'home'), { recursive: true });
+  await writeFile(join(projectsDir, 'home', 'rules.md'), RULES[lang]);
   const { server, link: linkTo } = createDashboard({ repos: ['/work/recipes'], run: fakeRun(lang), projectsDir, home: join(projectsDir, 'home'), localMs: 500, githubMs: 800 });
   const url = `http://127.0.0.1:${await listen(server, port)}/`;
   const longDir = await mkdtemp(join(tmpdir(), 'banto-demo-'));

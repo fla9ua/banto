@@ -1,4 +1,5 @@
 // Serving: the page, its files, and the requests.
+import { rulesView } from '../rules.mjs';
 import { openSettings, change, viewOf } from '../settings.mjs';
 import { loadKey, createAccess, ticketFor } from './access.mjs';
 import { createOnce, parseAnswer } from './answer.mjs';
@@ -189,7 +190,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       const repo = target.collector.identity();
       const view = (proven) => {
         const { data, problem } = settings.read();
-        return { repo: repo?.name ?? null, problem, usable: access.usable, unlocked: proven, items: viewOf(data, repo?.id, fixed) };
+        return { repo: repo?.name ?? null, problem, usable: access.usable, unlocked: proven, items: viewOf(data, repo?.id, fixed), rules: rulesView(repos[Number(id)], { home, data }) };
       };
       if (req.method === 'GET') return json(200, view(access.proven(req)));
       const { body, refused } = await access.accept(req);

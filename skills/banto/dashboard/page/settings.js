@@ -152,7 +152,7 @@ function settingRow(item, scope, writable) {
 }
 function drawSettings() {
   if (!setup) return;
-  const { repo, problem, usable, unlocked, items } = setup;
+  const { repo, problem, usable, unlocked, items, rules } = setup;
   $('scopeRepo').disabled = !repo;
   if (!repo) $('scopeAll').checked = true;
   $('scopeRepoName').textContent = repo ? t.setup.only(repo) : t.setup.noRepo;
@@ -165,6 +165,19 @@ function drawSettings() {
     el('h3', '', t.setup.groups[group]),
     el('ul', '', ...items.filter((i) => i.group === group).map((i) => settingRow(i, scope, writable))),
   ]));
+  swap($('settingsRules'), [rules], () => rulesBlock(rules));
+}
+// The user's own rules, to be read only. The files' text is shown as text, never as markup.
+function rulesBlock(rules) {
+  const own = t.setup.rules;
+  return [
+    el('h3', '', own.title),
+    el('p', 'muted', rules.length ? own.about : own.none),
+    ...rules.flatMap(({ from, status, text }) => [
+      el('h4', '', own.from[from]),
+      status === 'on' ? el('pre', '', text) : el('p', 'note s-owner', own.status[status]),
+    ]),
+  ];
 }
 export function setUpSettings() {
   $('settingsOpen').replaceChildren(icon('settings'), t.settings);

@@ -65,6 +65,19 @@ export const jaDialogs = {
     settingsScope: '設定の対象',
     settingsAll: 'すべてのリポジトリ',
     setup: {
+      rules: {
+        title: '独自ルール',
+        about: '自分の言葉で書いた、進め方のルールです。ここでは見るだけです。変えるときは、Claudeに頼むかファイルを直してください。',
+        none: 'まだありません。Claudeに「独自ルールを作りたい」と頼むと、質問しながら作ってくれます。',
+        from: { repo: 'このリポジトリ用(.banto/rules.md)', user: '自分用(~/.banto/rules.md)' },
+        status: {
+          new: '了承待ちです。Claude Codeの画面で内容を確認して了承するまで、使いません。',
+          changed: '内容が変わったので、もう一度了承待ちです。了承するまで使いません。',
+          too_large: 'ファイルが大きすぎるので、使っていません。8KB以内にしてください。',
+          unreadable: 'ファイルを読めないので、使っていません。',
+          link: 'リンクはリポジトリの外を指せるので、使っていません。ふつうのファイルにしてください。',
+        },
+      },
       groups: { work: '進め方', talk: 'やり取り', records: '記録' },
       only: (repo) => `このリポジトリのみ(${repo})`,
       noRepo: 'このリポジトリのみ(GitHubから情報を取得できません)',

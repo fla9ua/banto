@@ -66,6 +66,19 @@ export const enDialogs = {
     settingsScope: 'Change settings for',
     settingsAll: 'All repositories',
     setup: {
+      rules: {
+        title: 'Your own rules',
+        about: 'Rules in your own words for how the work goes. Read only here: to change them, ask Claude or edit the file.',
+        none: 'None yet. Ask Claude to write rules of your own, and it asks you a few questions.',
+        from: { repo: 'This repository (.banto/rules.md)', user: 'Yours (~/.banto/rules.md)' },
+        status: {
+          new: 'Waiting for you. Not used until you have read it and agreed in Claude Code.',
+          changed: 'Changed, so it waits for you again. Not used until you agree in Claude Code.',
+          too_large: 'Not used: the file is too large. Keep it within 8 KB.',
+          unreadable: 'Not used: the file cannot be read.',
+          link: 'Not used: it is a link, which could point outside the repository. Make it a plain file.',
+        },
+      },
       groups: { work: 'How work goes on', talk: 'Talking with you', records: 'Records' },
       only: (repo) => `This repository only (${repo})`,
       noRepo: 'This repository only (not available from GitHub)',
