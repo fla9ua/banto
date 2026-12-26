@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { costOf, costPartsOf, createCollector, usageOf } from './server.mjs';
+import { createCollector } from './collect.mjs';
+import { costOf, costPartsOf, usageOf } from './prices.mjs';
 import { bucketsOf, buildTotals, countsArgs, dayIn, median, parseCounts, splitByDay } from './totals.mjs';
 
 const at = (iso) => Date.parse(iso);

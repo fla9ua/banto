@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createAccess, loadKey, ticketFor } from './access.mjs';
-import { createDashboard, findRunning, listen } from './server.mjs';
+import { createDashboard } from './http.mjs';
+import { findRunning, listen } from './server.mjs';
 
 const POSIX = process.platform !== 'win32';
 async function temp(t) {
@@ -212,7 +213,7 @@ test('turning saving off stops it at once, and launch options come first', { tim
 });
 
 test('the page never keeps a readable key, and takes the ticket out of its address first', async () => {
-  const html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
+  const html = (await readFile(new URL('./page/settings.js', import.meta.url), 'utf8')).replace(/\r\n?/g, '\n');
   assert.match(html, /importKey\('raw', [^;]*, false, \['sign'\]\)/);
   const useLink = /async function useLink\(\) \{([\s\S]*?)\n\}/.exec(html)[1];
   assert.ok(useLink.indexOf('history.replaceState') > 0 && useLink.indexOf('history.replaceState') < useLink.indexOf('fetch('));

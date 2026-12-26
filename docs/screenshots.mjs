@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decisionBody, formatComment, questionBody } from '../skills/banto/comments.mjs';
-import { createDashboard, listen } from '../skills/banto/dashboard/server.mjs';
+import { createDashboard } from '../skills/banto/dashboard/http.mjs';
+import { listen } from '../skills/banto/dashboard/server.mjs';
 
 const { chromium } = createRequire(join(process.cwd(), 'package.json'))('@playwright/test');
 const port = Number(process.argv[process.argv.indexOf('--port') + 1]) || 4790;

@@ -15,7 +15,7 @@ import { pause, replaceFile } from './files.mjs';
 import { runGh } from './gh.mjs';
 
 // To add a setting, add a row. The screen, the command and the checks all follow this table.
-//   group  heading on the screen (t.setup.groups in index.html)
+//   group  heading on the screen (t.setup.groups in dashboard/page/en.js and ja.js)
 //   from   when a change takes effect: now, issue (from the next issue) or merge (at the next push or merge)
 //   safe   only for a setting that protects the user: the safe value. Leaving it waits until the user has agreed in the session
 //   needs  another setting it does nothing without
