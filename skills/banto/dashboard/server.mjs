@@ -11,8 +11,9 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
 import { decisionLines, decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment } from '../comments.mjs';
-import { createUsageStore, REPO_ID } from './usage.mjs';
 import { runGh, SIGNED_OUT } from '../gh.mjs';
+import { createMainReader, mainUsageOf } from './pm.mjs';
+import { addUsage, agentKey, createUsageStore, REPO_ID } from './usage.mjs';
 
 // The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
 export const PRODUCT = 'Banto';
@@ -40,6 +41,7 @@ const PORT_TRIES = 50;
 const VIEW_MS = 5 * 60_000; // how long the repository's address and visibility are trusted
 const IMPORT_MS = 5 * 60_000; // how often records are saved while no page is open
 const LAST_SAVE_MS = 5000; // how long stopping may spend reading records once more
+const MAIN_WAIT_MS = 200; // the screen does not wait longer than this for main conversations
 
 // ---------- Judgements (pure functions) ----------
 
@@ -363,7 +365,7 @@ export function recordsOf(comments, issues = [], prs = [], olderMark = null) {
   });
 }
 
-export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, now = Date.now() }) {
+export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, main = [], mainReading = false, now = Date.now() }) {
   const isRoadmap = (i) => i.labels?.some((l) => l.name === 'roadmap');
   const roadmap = issues.find((i) => isRoadmap(i) && i.state === 'OPEN') ?? issues.find(isRoadmap);
   const stateById = new Map(issues.map((i) => [i.number, i.state]));
@@ -421,6 +423,9 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
   ];
 
   const counted = items.filter((i) => i.status !== 'dropped');
+  const tied = agentList.filter((a) => items.some((i) => i.n === a.issue));
+  // What an agent already counts is not the product manager's.
+  const byAgents = new Set(tied.flatMap((a) => [...(a.usage?.keys() ?? [])]));
   const activity = recentActivity(issues, prs);
 
   return {
@@ -431,7 +436,10 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     next: nextSteps(items),
     alerts,
     pricesChecked: PRICES_CHECKED,
-    totals: usageOf(agentList.filter((a) => items.some((i) => i.n === a.issue))),
+    totals: usageOf(tied),
+    // The main conversation's share: an estimate, and apart from the agents' numbers.
+    pm: usageOf(main.map((c) => ({ spans: c.spans, usage: new Map([...c.usage].filter(([id]) => !byAgents.has(id))) }))),
+    pmReading: mainReading,
     activity,
     decisions: recordsOf(comments, issues, prs, olderMark),
   };
@@ -480,8 +488,6 @@ export function kindOfTool(name) {
 export const newRecord = () => ({
   model: null, activity: null, history: [], open: new Map(), usage: new Map(), spans: [], record: [], recordChars: 0, ended: false, handback: false, rows: 0, replies: 0,
 });
-
-const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 export function addRow(acc, row) {
   if (!row || typeof row !== 'object') return acc;
@@ -538,24 +544,7 @@ export function addRow(acc, row) {
     if (acc.open.size > HISTORY_PER_AGENT) acc.open.delete(acc.open.keys().next().value);
   }
   if (acc.history.length > HISTORY_PER_AGENT) acc.history.splice(0, acc.history.length - HISTORY_PER_AGENT);
-  const u = m.usage;
-  if (model && u && typeof m.id === 'string') {
-    // One response spans several lines, so keep the larger value per id.
-    const old = acc.usage.get(m.id);
-    const oneHour = count(u.cache_creation?.ephemeral_1h_input_tokens);
-    const written = Math.max(count(u.cache_creation_input_tokens), oneHour + count(u.cache_creation?.ephemeral_5m_input_tokens));
-    acc.usage.set(m.id, {
-      model,
-      input: Math.max(old?.input ?? 0, count(u.input_tokens)),
-      output: Math.max(old?.output ?? 0, count(u.output_tokens)),
-      cacheRead: Math.max(old?.cacheRead ?? 0, count(u.cache_read_input_tokens)),
-      cacheWrite: Math.max(old?.cacheWrite ?? 0, written),
-      cacheWrite1h: Math.max(old?.cacheWrite1h ?? 0, oneHour),
-      fast: old?.fast || u.speed === 'fast',
-      us: old?.us || u.inference_geo === 'us',
-      searches: Math.max(old?.searches ?? 0, count(u.server_tool_use?.web_search_requests)),
-    });
-  }
+  if (model && m.usage && typeof m.id === 'string') addUsage(acc.usage, m, model);
   return acc;
 }
 
@@ -673,11 +662,14 @@ export function createAgentReader(projectsDir) {
 
   // One scan at a time, so that no record is read twice at once.
   let queue = Promise.resolve();
-  return (context) => {
+  const read = (context) => {
     const result = queue.then(() => scan(context));
     queue = result.catch(() => {});
     return result;
   };
+  // Ids of every response read from an agent's record, whichever repository it was for.
+  read.responses = () => new Set([...cache.values()].flatMap((entry) => [...entry.acc.usage.keys()]));
+  return read;
 }
 
 // ---------- Collection ----------
@@ -700,7 +692,7 @@ const PR_FIELDS = 'number,title,state,headRefName,headRefOid,isDraft,statusCheck
 // Claude Code keeps its records under CLAUDE_CONFIG_DIR when that is set.
 export const projectsDirOf = (env = process.env) => join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
 
-export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), store = null, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS }) {
+export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS }) {
   // Comments stay in memory only.
   const comments = new Map();
   let self = null;
@@ -714,6 +706,9 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   let viewedAt = 0;
   let local = { worktrees: [], agents: [], error: null, records: null };
   let localBranches = [];
+  let main = []; // the main conversations' share, from the last finished read
+  let mainScan = null;
+  let mainReading = true;
   let prHeads = null; // branch names of pull requests, for saving before a page has asked GitHub
   const parents = new Set();
 
@@ -785,7 +780,21 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     return { path: w.path, branch: w.branch, at, subject, dirty: status.split('\n').filter(Boolean).length };
   }
 
-  async function refreshLocal() {
+  // The first read of long conversations takes a while, so it goes on behind the screen.
+  async function refreshMain(agents, waitMs) {
+    mainScan ??= readMain().catch(() => []).finally(() => { mainScan = null; });
+    let timer;
+    const conversations = await Promise.race([mainScan, ...(Number.isFinite(waitMs) ? [new Promise((ok) => { timer = setTimeout(ok, waitMs, null); })] : [])]);
+    clearTimeout(timer);
+    if (!conversations) return;
+    const mine = new Set(agents.map((a) => (a.saved ? a.id.slice('saved-'.length) : agentKey(a.id))));
+    main = mainUsageOf(conversations, { mine, counted: readAgents.responses?.() });
+    if (store && github.id) main = store.combineMain({ repo: github.name, repoId: github.id }, main);
+    mainReading = false;
+  }
+
+  // wait: how long to wait for the main conversations.
+  async function refreshLocal(wait = mainWaitMs) {
     const withGithub = github.at !== null;
     try {
       const all = parseWorktrees(await run('git', ['worktree', 'list', '--porcelain'], repo)).filter((w) => !w.prunable);
@@ -807,6 +816,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
       // Until GitHub has said which repository this is, nothing is saved or shown from saved files.
       if (store && github.id) agents = store.combine({ repo: github.name, repoId: github.id }, agents);
       local = { worktrees, agents, error: null, records: context.records ?? null };
+      await refreshMain(agents, wait);
     } catch (e) {
       local = { ...local, error: errorOf(e) };
     }
@@ -842,7 +852,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     records: local.records,
     saving: !!store,
     saveFailed: !!store?.failed(),
-    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, comments: [...comments.values()], olderMark }),
+    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main, mainReading, comments: [...comments.values()], olderMark }),
   });
 
   // While signed out, keep looking often, so that the page comes back soon after signing in.
@@ -893,11 +903,12 @@ const storeKey = (saveDir) => (saveDir ? createHash('sha256').update(resolve(sav
 export function createDashboard({ repo, repos = [repo], ids = repos, version = '', saveDir = null, importMs = IMPORT_MS, ...options }) {
   const store = saveDir ? createUsageStore(saveDir, { priceOf: costOf, checked: PRICES_CHECKED }) : null;
   const readAgents = createAgentReader(options.projectsDir ?? projectsDirOf());
+  const readMain = createMainReader(options.projectsDir ?? projectsDirOf());
   const clients = new Set();
   const send = (res, event, data) => res.write(`event: ${event}\ndata: ${data}\n\n`);
 
   const targets = repos.map((path, id) => {
-    const collector = createCollector({ ...options, repo: path, readAgents, store });
+    const collector = createCollector({ ...options, repo: path, readAgents, readMain, store });
     const viewers = new Set();
     let last = null;
     const list = () => targets.map((t) => t.collector.name());
@@ -936,7 +947,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     // Records are deleted after a while, so they are saved even when nobody is looking.
     async function collect() {
       await collector.identify();
-      await collector.refreshLocal();
+      await collector.refreshLocal(Infinity);
     }
     return { collector, watch, collect, wanted };
   });
@@ -1114,7 +1125,7 @@ export async function findRunning(port, ids, version, saveDir = null) {
 
 // Identifies the code on disk, so that an updated plugin does not defer to the old server.
 export const codeVersion = () => createHash('sha256')
-  .update(['server.mjs', 'usage.mjs', 'index.html', '../comments.mjs', '../gh.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
+  .update(['server.mjs', 'usage.mjs', 'pm.mjs', 'index.html', '../comments.mjs', '../gh.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
   .digest('hex').slice(0, 16);
 
 // Terminal columns of a label; CJK characters take two.

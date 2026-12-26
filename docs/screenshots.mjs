@@ -163,6 +163,21 @@ async function fakeRecords(dir, lang) {
     });
     await writeFile(join(subagents, `agent-${issue}.jsonl`), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
   }
+  // The main conversation: it launches each agent, and reviews in between.
+  const main = AGENTS.flatMap(([issue, , length, ago], i) => {
+    const id = `launch-${issue}`;
+    const timestamp = iso(ago + length);
+    const usage = { input_tokens: 600, output_tokens: 3000, cache_read_input_tokens: 160_000, cache_creation_input_tokens: 7000 };
+    const content = [{ type: 'tool_use', id, name: 'Agent', input: { prompt: BRANCHES[issue] } }];
+    return [
+      { type: 'assistant', timestamp, message: { id: `pm-${i}`, model: 'claude-opus-5-6', usage, content } },
+      { type: 'user', timestamp, toolUseResult: { agentId: String(issue) }, message: { content: [{ type: 'tool_result', tool_use_id: id }] } },
+      ...[1, 2, 3].map((k) => ({
+        type: 'assistant', timestamp: iso(ago + length - k * 3), message: { id: `pm-${i}-${k}`, model: 'claude-opus-5-6', usage, content: [] },
+      })),
+    ];
+  }).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  await writeFile(join(dir, 'project', 'session.jsonl'), main.map((r) => `${JSON.stringify(r)}\n`).join(''));
 }
 
 // The full browser, not the headless shell, which always reports notifications as blocked. BROWSER=chrome uses an installed Chrome.
