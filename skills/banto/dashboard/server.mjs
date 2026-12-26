@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Local dashboard for Banto progress. It only reads GitHub and the local repositories;
-// it writes only to Banto's own folder: the numbers of each agent (usage.mjs), the settings (../settings.mjs)
-// and the key that lets the user's browser change them (access.mjs).
+// Local dashboard for Banto progress. It reads GitHub and the local repositories. The one thing it writes to
+// GitHub is a comment the user sends from the page (answer.mjs). On this computer it writes only to Banto's own
+// folder: the numbers of each agent (usage.mjs), the settings (../settings.mjs) and the key that lets the user's
+// browser write (access.mjs).
 // Usage: node server.mjs [repository-path...] [--port 4777] [--open] [--save-dir DIR | --no-save]
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -11,10 +12,11 @@ import { createServer, get } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
-import { decisionLines, decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment } from '../comments.mjs';
+import { choicesOf, decisionLines, decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment, postComment, startOf } from '../comments.mjs';
 import { change, homeOf, openSettings, viewOf } from '../settings.mjs';
 import { runGh, SIGNED_OUT } from '../gh.mjs';
 import { createAccess, loadKey, ticketFor } from './access.mjs';
+import { createOnce, failureOf, parseAnswer } from './answer.mjs';
 import { createMainReader, mainUsageOf } from './pm.mjs';
 import { buildTotals, countsArgs, isDone, parseCounts } from './totals.mjs';
 import { addUsage, agentKey, createUsageStore, REPO_ID } from './usage.mjs';
@@ -38,6 +40,8 @@ const ACTIVITY_KEPT = 20;
 const DECISIONS_KEPT = 30;
 const COMMENTS_DAYS = 90; // older comments are not looked at
 const COMMENTS_MS = 30_000; // comments are asked for less often than issues
+const POST_MS = 60_000; // how long a comment being sent is waited for
+const CHOICE_CHARS = 80;
 const TOGETHER_MS = 10 * 60_000; // a merge and its issue closing this close together are one event
 const ISSUE_BRANCH = /^issue-(\d+)(?:-|$)/;
 const PROBE_MS = 1000;
@@ -380,12 +384,16 @@ export function recordsOf(comments, issues = [], prs = [], olderMark = null) {
     const latest = [r.question, ...r.answers, r.reply].filter(Boolean).sort((a, b) => a.updated.localeCompare(b.updated)).at(-1);
     return {
       n,
+      // Where an answer goes: a question asked on the pull request is answered there.
+      thread: r.n,
       id: (r.question ?? r.answers[0] ?? r.reply).id,
       title: titles.get(n) ?? '',
       state: r.state,
       at: r.at,
       url: latest.url,
       question: first(r.question),
+      // For the buttons of an open question.
+      choices: r.state === 'asked' ? choicesOf(r.question.body).map((c) => ({ n: c.n, text: clip(plainText(c.text), CHOICE_CHARS) })) : [],
       answer,
       decision: r.state === 'replied' ? short(reply?.decided) : null,
     };
@@ -709,7 +717,7 @@ export function createAgentReader(projectsDir) {
 
 // ---------- Collection ----------
 
-const exec = (cmd, args, cwd) => (cmd === 'gh' ? runGh(args, { cwd }) : new Promise((ok, fail) => {
+const exec = (cmd, args, cwd, options) => (cmd === 'gh' ? runGh(args, { cwd, ...options }) : new Promise((ok, fail) => {
   execFile(cmd, args, { cwd, timeout: 30_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
     if (!err) return ok(stdout);
     const error = new Error(clip(stderr || err.message, 200));
@@ -727,7 +735,7 @@ const PR_FIELDS = 'number,title,state,headRefName,headRefOid,isDraft,statusCheck
 // Claude Code keeps its records under CLAUDE_CONFIG_DIR when that is set.
 export const projectsDirOf = (env = process.env) => join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
 
-export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, saves = () => true, countsMain = () => true, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS }) {
+export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, saves = () => true, countsMain = () => true, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS, postMs = POST_MS }) {
   // Comments stay in memory only.
   const comments = new Map();
   let self = null;
@@ -931,10 +939,47 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), comments: [...comments.values()], olderMark }),
   });
 
+  // Whose name a comment sent from here would carry, and why one cannot be sent (null: it can).
+  function answerer() {
+    const other = !!owner && !!self && owner.toLowerCase() !== self.toLowerCase();
+    const blocked = SIGNED_OUT.includes(github.error?.kind) ? 'signin' : !self || !github.name || !github.at ? 'loading' : other ? 'account' : null;
+    // Until Banto has written here, comments are not taken as instructions (see startOf).
+    return { login: self, owner: other ? owner : null, blocked, begun: !!startOf([...comments.values()], olderMark) };
+  }
+
+  // Posts the user's comment on an open issue or pull request. Returns { url } or { error }.
+  async function post(n, text) {
+    if (![...github.issues, ...github.prs].some((i) => i.number === n && i.state === 'OPEN')) return { error: 'closed' };
+    const gh = (args, options) => run('gh', args, repo, options);
+    // gh may have switched accounts since the page showed one.
+    let login;
+    try {
+      login = (await gh(['api', 'user', '--jq', '.login'])).trim();
+    } catch (e) {
+      return { error: SIGNED_OUT.includes(e.kind) ? 'auth' : 'unreachable' };
+    }
+    if (login !== self) {
+      self = login;
+      return { error: 'account' };
+    }
+    let made = null;
+    try {
+      const out = await postComment((args, options) => gh(args, { ...options, timeoutMs: postMs }), { repo: github.name, n, body: text });
+      made = JSON.parse(out);
+    } catch (e) {
+      // Output that cannot be read after a success still means it was posted.
+      if (!(e instanceof SyntaxError)) return { error: failureOf(e) };
+    }
+    // Shown as answered without waiting for the next look at GitHub.
+    const c = made && parseComment(made, { owner: owner || self, self });
+    if (c) comments.set(c.id, c);
+    return { url: c?.url || null };
+  }
+
   // While signed out, keep looking often, so that the page comes back soon after signing in.
   const githubDelay = () => (!SIGNED_OUT.includes(github.error?.kind) && github.remaining !== null && github.remaining < 500 ? 120_000 : 15_000);
 
-  return { refreshGithub, refreshLocal, snapshot, totals, history, name, githubDelay, githubAt: () => github.at, identify, identity: () => (github.id ? { id: github.id, name: github.name } : null) };
+  return { refreshGithub, refreshLocal, snapshot, answerer, post, totals, history, name, githubDelay, githubAt: () => github.at, identify, identity: () => (github.id ? { id: github.id, name: github.name } : null) };
 }
 
 // ---------- Serving ----------
@@ -1004,6 +1049,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
         ...collector.snapshot(), settings: settings.read().stamp,
         // While it is off, nobody reads an answer written on GitHub, so the page does not ask for one.
         answering: settings.value('comment_decisions', collector.identity()?.id),
+        answer: answerOf(collector),
       });
       if (json === last) return;
       last = json;
@@ -1042,6 +1088,26 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     return { collector, watch, collect, wanted, publish };
   });
 
+  // The settings come before what the collector knows. A repository not yet known could be one that has it off.
+  function answerOf(collector) {
+    const id = collector.identity()?.id;
+    const on = (name) => settings.value(name, id) && (!!id || !settings.anyRepo(name, false));
+    const mine = collector.answerer();
+    const off = !on('answer_here') ? 'off' : !on('comment_decisions') ? 'comments' : null;
+    return { ...mine, blocked: off ?? mine.blocked };
+  }
+  const once = createOnce();
+  async function sendAnswer(body, target) {
+    const { n, text, id, error } = parseAnswer(body);
+    if (error) return { error };
+    const { blocked } = answerOf(target.collector);
+    if (blocked) return { error: blocked };
+    const result = await once(id, JSON.stringify([targets.indexOf(target), n, text]), () => target.collector.post(n, text));
+    target.publish();
+    return result;
+  }
+  const STATUS = { invalid: 400, mark: 400, off: 409, comments: 409, signin: 409, loading: 409, account: 409, closed: 409 };
+
   function redeemed(ticket, port) {
     const pageKey = access.redeem(String(ticket), port);
     // The link opens the settings, so the user has now seen them.
@@ -1067,7 +1133,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     const reply = (code, type, body, extra) => res.writeHead(code, { ...headers, 'Content-Type': `${type}; charset=utf-8`, ...extra }).end(body);
     if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host ?? '')) return reply(403, 'text/plain', 'forbidden host');
     const [path, query] = req.url.split('?');
-    const writable = path === '/settings' || path === '/unlock';
+    const writable = ['/settings', '/unlock', '/answer'].includes(path);
     if (req.method !== 'GET' && !(req.method === 'POST' && writable)) return reply(405, 'text/plain', 'method not allowed', { Allow: writable ? 'GET, POST' : 'GET' });
     if (path === '/') {
       // Browsers hash inline blocks with LF endings, so a CRLF checkout (Windows) must be normalized.
@@ -1083,7 +1149,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       const pageKey = redeemed(body.ticket, req.socket.localPort);
       return pageKey ? json(200, { key: pageKey }) : json(403, { error: 'locked' });
     }
-    if (!['/events', '/history', '/settings', '/totals'].includes(path)) return reply(404, 'text/plain', 'not found');
+    if (!['/events', '/history', '/settings', '/totals', '/answer'].includes(path)) return reply(404, 'text/plain', 'not found');
     const params = new URLSearchParams(query);
     const id = params.get('repo') ?? '0';
     const target = /^\d+$/.test(id) ? targets[Number(id)] : undefined;
@@ -1104,6 +1170,13 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       }
       for (const t of targets) t.publish();
       return json(200, view(true));
+    }
+    if (path === '/answer') {
+      if (req.method !== 'POST') return reply(405, 'text/plain', 'method not allowed', { Allow: 'POST' });
+      const { body, refused } = await access.accept(req);
+      if (refused) return json(refused[0], { error: refused[1] });
+      const result = await sendAnswer(body, target);
+      return result.error ? json(STATUS[result.error] ?? 502, { error: result.error }) : json(200, result);
     }
     if (path === '/history') return reply(200, 'application/json', JSON.stringify(target.collector.history(Number(params.get('n')))));
 
@@ -1140,7 +1213,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     });
   }
 
-  // The link that lets a browser change settings, or null when there is no key.
+  // The link that lets a browser change settings and send answers, or null when there is no key.
   const link = (url) => key && settingsLink(key, url);
   return { server, clients, finish, link, settings };
 }
@@ -1171,7 +1244,7 @@ const MESSAGES = {
     stop: 'Press Ctrl+C to stop',
     saving: (dir) => `Time, tokens and amounts are saved in: ${dir}`,
     notSaving: 'Saving is off: no numbers are written',
-    link: (url) => `To change settings on the page, open this link (it works once, within an hour): ${url}`,
+    link: (url) => `To change settings or send answers on the page, open this link (it works once, within an hour): ${url}`,
     first: 'No settings yet. The starting values are in effect.',
     running: (url) => `${PRODUCT} dashboard is already running: ${url}`,
     older: (url) => `An older version of the dashboard is still running at ${url}. Stop that process.`,
@@ -1188,7 +1261,7 @@ const MESSAGES = {
     stop: '終了は Ctrl+C',
     saving: (dir) => `所要時間・トークン・金額の保存先: ${dir}`,
     notSaving: '保存はオフです(数字を書き込みません)',
-    link: (url) => `画面で設定を変えるには、このリンクを開いてください(1回だけ、1時間以内): ${url}`,
+    link: (url) => `画面で設定を変えたり答えを送ったりするには、このリンクを開いてください(1回だけ、1時間以内): ${url}`,
     first: '設定はまだありません。最初の値で動いています。',
     running: (url) => `${PRODUCT} ダッシュボードは起動済みです: ${url}`,
     older: (url) => `古い版のダッシュボードが ${url} で動いています。そのプロセスを終了してください。`,
@@ -1272,7 +1345,7 @@ export async function findRunning(port, ids, version, places) {
 
 // Identifies the code on disk, so that an updated plugin does not defer to the old server.
 export const codeVersion = () => createHash('sha256')
-  .update(['server.mjs', 'usage.mjs', 'pm.mjs', 'totals.mjs', 'access.mjs', 'index.html', '../comments.mjs', '../settings.mjs', '../files.mjs', '../gh.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
+  .update(['server.mjs', 'usage.mjs', 'pm.mjs', 'totals.mjs', 'access.mjs', 'answer.mjs', 'index.html', '../comments.mjs', '../settings.mjs', '../files.mjs', '../gh.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
   .digest('hex').slice(0, 16);
 
 // Terminal columns of a label; CJK characters take two.

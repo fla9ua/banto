@@ -60,6 +60,19 @@ export const SETTINGS = [
     },
   },
   {
+    key: 'answer_here', group: 'talk', from: 'now', start: true,
+    claude: {
+      on: 'The user can also answer from the dashboard. It posts what they send as their own comment, which the watch picks up.',
+      off: 'The dashboard does not write to GitHub; the user answers on GitHub or in the session.',
+    },
+    words: {
+      en: { name: 'Send answers from the dashboard', about: 'What you write and send on the dashboard is posted as your comment on the issue; when off, the dashboard writes nothing to GitHub.' },
+      // ja:start
+      ja: { name: 'ダッシュボードから答えを送る', about: 'ダッシュボードで書いて送った文を、あなたのコメントとしてIssueに投稿します(オフなら、ダッシュボードはGitHubに何も書き込みません)。' },
+      // ja:end
+    },
+  },
+  {
     key: 'save_numbers', group: 'records', from: 'now', start: true,
     claude: {
       on: 'The dashboard saves time, tokens and amounts on this computer.',
