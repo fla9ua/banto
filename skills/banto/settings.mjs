@@ -9,6 +9,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import util from 'node:util';
 import { pause, replaceFile } from './files.mjs';
 import { runGh } from './gh.mjs';
@@ -17,19 +18,47 @@ import { runGh } from './gh.mjs';
 //   group  heading on the screen (t.setup.groups in index.html)
 //   from   when a change takes effect: now, issue (from the next issue) or merge (at the next push or merge)
 //   safe   only for a setting that protects the user: the safe value. Leaving it waits until the user has agreed in the session
-//   claude what Claude is told by "show" for each value; words is what the screen says
+//   needs  another setting it does nothing without
+//   guide  a file in references/ that Claude reads before acting on it (while it is on)
+//   claude what Claude is told by "show" for each value; words is what the screen says, with a note under a value if needed
 // Then read it with value(key, repoId) where the dashboard needs it, and list it in the README.
 export const SETTINGS = [
   {
     key: 'worktrees', group: 'work', from: 'issue', start: true,
     claude: {
       on: 'Give each issue its own git worktree and run independent issues in parallel.',
-      off: 'Work on one issue at a time, in the original working tree, on a branch named issue-NUMBER-name. Start only when it has no uncommitted changes; never stash or discard the user\'s.',
+      off: 'Work on one issue at a time, in the original working tree, on a branch named issue-NUMBER-name. Before every branch switch, check that it has no uncommitted changes of the user\'s; if it has, stop and tell them. Never stash, commit or discard those. Go back to the branch it was on when you stop.',
     },
     words: {
-      en: { name: 'Work in parallel with worktrees', about: 'Each issue gets its own working tree and several move at once; when off, issues are done one at a time in your own working tree.' },
+      en: { name: 'Work in parallel with worktrees', about: 'Several issues move at once, each in its own working tree. Off: one at a time, in yours.' },
       // ja:start
-      ja: { name: 'worktreeで並列に進める', about: 'Issueごとに作業ツリーを分けて複数を同時に進め、オフならいつもの作業ツリーで1件ずつ進めます。' },
+      ja: { name: 'worktreeで並列に作業する', about: 'Issueごとに作業ツリーを分けて、同時に作業します。オフにすると1件ずつ進めます。' },
+      // ja:end
+    },
+  },
+  {
+    key: 'stacked_prs', group: 'work', from: 'issue', start: false, needs: 'worktrees', guide: 'stacked-prs.md',
+    claude: {
+      on: 'Do not wait for a merge to start an issue that depends on one other issue only: build it on top as a stacked pull request, at most 3 high. This setting is the user\'s agreement to force pushes of the stack\'s own branches, and of nothing else.',
+      off: 'Start an issue only when everything it depends on is merged.',
+    },
+    words: {
+      en: { name: 'Stack pull requests', about: 'Dependent issues start before the one below is merged. Rewrites the working branches with force pushes.' },
+      // ja:start
+      ja: { name: 'PRを積み上げる(Stacked PR)', about: '前のPRのマージを待たずに、続きのIssueを始めます。作業ブランチは force push で書き換えられます。' },
+      // ja:end
+    },
+  },
+  {
+    key: 'human_review', group: 'work', from: 'merge', start: false, safe: true, guide: 'human-review.md',
+    claude: {
+      on: 'Never merge. Once a pull request passes your own review, hand it to the user, who merges it. Meanwhile go on with other issues, with at most 5 pull requests waiting for the user.',
+      off: 'Merge what passes your review. Only an issue labeled needs-review waits for the user: read references/human-review.md for it.',
+    },
+    words: {
+      en: { name: 'You review before merging', about: 'Claude reviews first, then you merge. Off: Claude merges, except issues labeled needs-review.' },
+      // ja:start
+      ja: { name: 'マージ前に自分でレビューする', about: 'Claudeのレビュー後に、自分で確認してマージします。オフでも、needs-review ラベルの付いたIssueは対象です。' },
       // ja:end
     },
   },
@@ -40,9 +69,9 @@ export const SETTINGS = [
       off: 'No question before the first push and merge.',
     },
     words: {
-      en: { name: 'Ask before the first push and merge', about: 'Claude asks once per repository before it first pushes and merges, then goes on without asking.' },
+      en: { name: 'Ask before the first push and merge', about: 'Claude asks once per repository, then goes on without asking.' },
       // ja:start
-      ja: { name: '最初のpushとマージの前に確認する', about: 'リポジトリごとに1回だけ、最初のpushとマージの前にClaudeが確認し、そのあとは確認なしで進めます。' },
+      ja: { name: '最初のpushとマージの前に確認する', about: 'リポジトリごとに1回だけ確認します。その後は確認なしで進めます。' },
       // ja:end
     },
   },
@@ -53,22 +82,22 @@ export const SETTINGS = [
       off: 'Ask for decisions in the session only: post no question comments, stop any running watch, and do not act on comments. Notes still go through comments.mjs.',
     },
     words: {
-      en: { name: 'Take decisions in issue comments', about: 'Claude asks in a comment on the issue and carries on from your answer there; when off, it does not read comments and asks only in the Claude Code session.' },
+      en: { name: 'Take decisions in issue comments', about: 'Claude asks on the issue and goes on from your answer there. Off: it asks only in Claude Code.' },
       // ja:start
-      ja: { name: 'Issueのコメントで判断を受ける', about: 'ClaudeがIssueのコメントで質問し、そこに書かれた答えで進めます(オフならコメントは読まず、Claude Codeの画面だけで質問します)。' },
+      ja: { name: 'Issueのコメントで質問に答える', about: 'ClaudeがIssueのコメントで質問します。オフにすると、Claude Codeの画面でのみ質問します。' },
       // ja:end
     },
   },
   {
-    key: 'answer_here', group: 'talk', from: 'now', start: true,
+    key: 'answer_here', group: 'talk', from: 'now', start: true, needs: 'comment_decisions',
     claude: {
       on: 'The user can also answer from the dashboard. It posts what they send as their own comment, which the watch picks up.',
       off: 'The dashboard does not write to GitHub; the user answers on GitHub or in the session.',
     },
     words: {
-      en: { name: 'Send answers from the dashboard', about: 'What you write and send on the dashboard is posted as your comment on the issue; when off, the dashboard writes nothing to GitHub.' },
+      en: { name: 'Send answers from the dashboard', about: 'What you send there is posted as your comment. Off: the dashboard writes nothing to GitHub.' },
       // ja:start
-      ja: { name: 'ダッシュボードから答えを送る', about: 'ダッシュボードで書いて送った文を、あなたのコメントとしてIssueに投稿します(オフなら、ダッシュボードはGitHubに何も書き込みません)。' },
+      ja: { name: 'ダッシュボードから回答する', about: '入力した内容を、あなたのコメントとしてGitHubに投稿します。オフにすると、投稿できなくなります。' },
       // ja:end
     },
   },
@@ -79,9 +108,9 @@ export const SETTINGS = [
       off: 'The dashboard saves no numbers.',
     },
     words: {
-      en: { name: 'Save the numbers', about: 'Time, tokens and amounts stay on this computer after Claude Code deletes its records; when off, nothing more is saved and saved numbers are not shown, but the files stay.' },
+      en: { name: 'Save the numbers', about: 'Keeps time, tokens and amounts on this computer. Off: saved files stay, but are not shown.' },
       // ja:start
-      ja: { name: '数字を保存する', about: 'Claude Codeの記録が消えても、時間、トークン数、金額を手元に残します(オフなら新しく保存せず、保存済みの数字も表示しませんが、ファイルは残ります)。' },
+      ja: { name: '使用量を保存する', about: '稼働時間、トークン数、推定コストをこのコンピュータに保存します。オフにすると、保存済みの分も表示しません。' },
       // ja:end
     },
   },
@@ -92,9 +121,9 @@ export const SETTINGS = [
       off: 'The dashboard counts only the subagents.',
     },
     words: {
-      en: { name: 'Count the main conversation', about: 'The share of the main conversation, where Claude is the product manager, is estimated and added to the total; when off, its records are not read, and it is neither shown nor saved.' },
+      en: { name: 'Count the main conversation', about: 'Adds an estimate for the conversation where Claude is the product manager. Off: its records are not read.' },
       // ja:start
-      ja: { name: 'PM本体の金額を含める', about: 'Claudeが全体を見ているメインの会話の分を推定して合計に入れます(オフなら会話の記録を読まず、表示も保存もしません)。' },
+      ja: { name: 'PM本体のコストを含める', about: '全体を管理するメインの会話のコストを推定し、合計に含めます。オフにすると、会話の記録を読み取りません。' },
       // ja:end
     },
   },
@@ -129,6 +158,9 @@ const scopeOf = (data, repoId) => (repoId ? (Object.hasOwn(data.repos ?? {}, rep
 // A value of another kind counts as not set.
 const ownValue = (scope, key) => (Object.hasOwn(scope.values ?? {}, key) && typeof scope.values[key] === 'boolean' ? scope.values[key] : null);
 const waits = (scope, key) => Object.hasOwn(scope.pending ?? {}, key);
+
+// Whether a setting is on but does nothing, because the one it needs is off.
+const idle = (needs, on, valueOf) => !!needs && on && !valueOf(needs);
 
 // The value in effect and where it comes from: repo, all or start.
 export function effective(data, key, repoId = null) {
@@ -180,13 +212,19 @@ export const firstMergeApproved = (data, repoId) => !!repoId && typeof scopeOf(d
 export function viewOf(data, repoId = null, fixed = {}) {
   const all = scopeOf(data, null);
   const mine = scopeOf(data, repoId ?? '');
-  return SETTINGS.map(({ key, group, from, words }) => ({
+  const now = (key) => (typeof fixed[key] === 'boolean' ? { value: fixed[key], from: 'launch' } : effective(data, key, repoId));
+  return SETTINGS.map(({ key, group, from, words, needs }) => ({
     key, group, from, words,
+    needs: needs ?? null,
+    idle: idle(needs, now(key).value, (k) => now(k).value),
     all: { value: effective(data, key).value, waiting: waits(all, key) },
     repo: { value: ownValue(mine, key), waiting: waits(mine, key) },
-    effective: typeof fixed[key] === 'boolean' ? { value: fixed[key], from: 'launch' } : effective(data, key, repoId),
+    effective: now(key),
   }));
 }
+
+// In place of a file that cannot be read: what the user chose is not known, so whatever protects them is on.
+const guarded = () => ({ v: VERSION, all: { values: Object.fromEntries(SETTINGS.filter((s) => 'safe' in s).map((s) => [s.key, s.safe])) } });
 
 // home null: nothing is read or written, and the starting values are in effect.
 export function openSettings(home, { lockTries = LOCK_TRIES, now = Date.now } = {}) {
@@ -199,12 +237,12 @@ export function openSettings(home, { lockTries = LOCK_TRIES, now = Date.now } = 
       const info = statSync(path);
       const stamp = `${info.mtimeMs}:${info.size}:${info.ino}`;
       if (stamp !== last.stamp) {
-        const { data = { v: VERSION }, problem = null } = info.size > MAX_BYTES ? { problem: 'broken' } : parseSettings(readFileSync(path, 'utf8'));
+        const { data = guarded(), problem = null } = info.size > MAX_BYTES ? { problem: 'broken' } : parseSettings(readFileSync(path, 'utf8'));
         last = { stamp, data, problem, exists: true };
       }
     } catch (e) {
       const gone = e.code === 'ENOENT';
-      last = { stamp: gone ? null : 'unreadable', data: { v: VERSION }, problem: gone ? null : 'unreadable', exists: !gone };
+      last = { stamp: gone ? null : 'unreadable', data: gone ? { v: VERSION } : guarded(), problem: gone ? null : 'unreadable', exists: !gone };
     }
     return last;
   }
@@ -273,14 +311,20 @@ const onOff = (value) => (value ? 'on' : 'off');
 // repo is null when GitHub could not say which repository this is.
 export function report({ data, problem, exists }, repo, fixed = {}) {
   const lines = [`Banto settings in effect${repo ? ` for ${repo.name}` : ''}`];
-  if (problem) lines.push(`Tell the user: settings.json is ${problem === 'newer' ? 'from another version of Banto' : problem}. It was left as it is, and the starting values are in effect.`);
+  if (problem) lines.push(`Tell the user: settings.json is ${problem === 'newer' ? 'from another version of Banto' : problem}. It was left as it is, and the starting values are in effect, with everything that protects the user on.`);
   if (!exists) lines.push('No settings file yet: the starting values are in effect, and it is fine to go on with them.');
   if (!repo) lines.push('GitHub did not say which repository this is, so settings for this repository only are not seen, and settings that protect the user stay on their safe value.');
   for (const s of viewOf(data, repo?.id, fixed)) {
     const row = rowOf(s.key);
-    const unsure = !repo && row.safe !== undefined && s.effective.value !== row.safe;
+    // Off as it starts, and on in no repository: then nothing can have been missed.
+    const plain = s.effective.from === 'start' && !Object.values(data.repos ?? {}).some((scope) => ownValue(scope, s.key) === row.safe);
+    const unsure = !repo && row.safe !== undefined && s.effective.value !== row.safe && !plain;
     const value = unsure ? row.safe : s.effective.value;
-    lines.push(`- ${s.key}: ${onOff(value)} (${unsure ? 'repository not known' : FROM[s.effective.from]}). ${row.claude[onOff(value)]}`);
+    lines.push(`- ${s.key}: ${onOff(value)} (${unsure ? 'repository not known' : FROM[s.effective.from]}). ${s.idle ? `NOT USED while ${row.needs} is off. ` : ''}${row.claude[onOff(value && !s.idle)]}`);
+    if (row.guide && value && !s.idle) lines.push(`  Read before acting on it: ${fileURLToPath(new URL(`references/${row.guide}`, import.meta.url))}`);
+    if (s.key === 'human_review' && value && !effective(data, 'comment_decisions', repo?.id).value) {
+      lines.push('  comment_decisions is off, so do not run the watch: the user says in the session what to change. Look with gh pr view whether it was merged before each new issue and before you stop.');
+    }
     if (s.key === 'confirm_first_merge' && value) {
       lines.push(firstMergeApproved(data, repo?.id) ? '  The user has already agreed here. Do not ask again.'
         : '  Not asked here yet. After the user agrees, run: settings.mjs first-merge-approved');

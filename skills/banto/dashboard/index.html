@@ -33,7 +33,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mark { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 600; font-size: 12px; }
 .s-done { color: var(--done); } .s-review { color: var(--review); } .s-working { color: var(--working); }
-.s-owner { color: var(--owner); } .s-ready { color: var(--ready); } .s-waiting, .s-dropped { color: var(--waiting); } .s-fail { color: var(--fail); }
+.s-owner, .s-yours { color: var(--owner); } .s-ready { color: var(--ready); } .s-waiting, .s-dropped { color: var(--waiting); } .s-fail { color: var(--fail); }
 .num { font-variant-numeric: tabular-nums; }
 
 header { background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: center; }
@@ -142,7 +142,7 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; transition: fill .9s, stroke .9s; }
 .node[data-status="review"] .box { stroke: var(--review); }
 .node[data-status="working"] .box { stroke: var(--working); }
-.node[data-status="owner"] .box { stroke: var(--owner); stroke-width: 2; }
+.node[data-status="owner"] .box, .node[data-status="yours"] .box { stroke: var(--owner); stroke-width: 2; }
 .node[data-status="ready"] .box { stroke: var(--ready); }
 .node[data-status="waiting"] .box { stroke-dasharray: 5 4; }
 .node[data-status="done"] .box { fill: var(--bg); }
@@ -159,6 +159,7 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 .card .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.4; font-size: 13px; overflow-wrap: anywhere; }
 [data-status="done"] .card { gap: 0; padding-block: 4px; }
 .card .foot { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; margin-top: auto; }
+.card .stack { flex-basis: 100%; }
 .node.group .box { stroke-dasharray: none; }
 [data-status="done"] .card .name { -webkit-line-clamp: 1; color: var(--muted); font-size: 12px; }
 .ids { display: flex; gap: 8px; align-items: center; min-width: 0; }
@@ -281,6 +282,12 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
 .setting select { min-height: 30px; }
 /* Stays in sight while the list scrolls on a small screen. */
 #settings #settingsStatus:not(:empty) { position: sticky; bottom: -14px; padding: 8px 0; background: var(--surface); border-top: 1px solid var(--line); }
+/* The knob's place and the word say it, not the color alone. */
+.switch { display: inline-flex; gap: 8px; align-items: center; min-height: 30px; font-size: 12px; }
+.switch::after { content: ""; width: 38px; height: 22px; border: 1px solid var(--edge); border-radius: 11px; background: radial-gradient(circle at 10px 50%, var(--edge) 7px, transparent 7.5px) var(--sunken); }
+.switch[aria-checked="true"]::after { border-color: var(--working); background: radial-gradient(circle at 26px 50%, var(--surface) 7px, transparent 7.5px) var(--working); }
+.switch:disabled { cursor: default; color: var(--muted); }
+.switch:disabled::after { opacity: .55; }
 .setting select:disabled { color: var(--muted); border-color: var(--line); }
 .setting .waiting { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 6px; padding: 6px 10px; background: var(--sunken); border-left: 3px solid var(--owner); }
 #settings .waiting p { flex: 1 1 220px; min-width: 0; margin: 0; }
@@ -289,7 +296,10 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
 @media (max-width: 760px) {
   footer { text-align: left; padding-inline: 14px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .setting { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  /* The name and the switch share a line, and the description gets the whole width. */
+  .setting > div:first-child { display: contents; }
+  .setting > div:first-child > div { grid-column: 1 / -1; }
+  .setting > .switch, .setting > select { grid-area: 1 / 2; }
   .setting select { justify-self: start; }
   body { display: block; height: auto; }
   header { padding: 10px 14px; gap: 8px; }
@@ -447,6 +457,8 @@ const ICONS = {
   done: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'm16 9-5.5 5.5L8 12' }]],
   dropped: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'M4.929 4.929 19.07 19.071' }]],
   review: [['circle', { cx: 18, cy: 18, r: 3 }], ['circle', { cx: 6, cy: 6, r: 3 }], ['path', { d: 'M13 6h3a2 2 0 0 1 2 2v7' }], ['path', { d: 'M6 9v12' }]],
+  yours: [['path', { d: 'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0' }], ['circle', { cx: 12, cy: 12, r: 3 }]],
+  stack: [['path', { d: 'M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z' }], ['path', { d: 'M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12' }], ['path', { d: 'M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17' }]],
   working: [['path', { d: 'm15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9' }], ['path', { d: 'm18 15 4-4' }], ['path', { d: 'm21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5' }]],
   owner: [['circle', { cx: 12, cy: 8, r: 5 }], ['path', { d: 'M20 21a8 8 0 0 0-16 0' }]],
   ready: [['path', { d: 'M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z' }], ['circle', { cx: 12, cy: 12, r: 10 }]],
@@ -513,6 +525,7 @@ const MESSAGES = {
     replyTitle: 'Send a comment',
     reply: {
       label: (n) => `Your comment on #${n}`,
+      change: (n) => `What to change in PR #${n}`,
       choices: 'Choices (pressing one puts it in the box; nothing is sent yet)',
       choice: (n, text) => `${n} (${text})`,
       to: (n, login) => `Posted on #${n} as a comment by @${login}.`,
@@ -559,7 +572,7 @@ const MESSAGES = {
     loading: 'Loading from GitHub.',
     noIssues: 'No issues.',
     noData: 'Could not load anything from GitHub.',
-    status: { done: 'Done', dropped: 'Dropped', review: 'In review', working: 'Working', owner: 'Needs you', ready: 'Ready', waiting: 'Waiting' },
+    status: { done: 'Done', dropped: 'Dropped', review: 'Claude’s review', yours: 'Your review', working: 'Working', owner: 'Needs you', ready: 'Ready', waiting: 'Waiting' },
     ci: { running: 'CI running', success: 'CI passed', failure: 'CI failed', none: 'No CI' },
     kind: { merged: 'Merged', done: 'Done', opened: 'New PR' },
     duration: (h, m) => (h ? `${h} h ${m} min` : m ? `${m} min` : 'under 1 min'),
@@ -589,6 +602,9 @@ const MESSAGES = {
     actualSize: 'Actual size',
     zoomFit: 'Fit all',
     toggleDone: (n, shown) => `${shown ? 'Hide' : 'Show'} ${n} done ${plural(n, 'issue', 'issues')}`,
+    stack: (at, of, on) => `Stack ${at}/${of}${on ? `, on #${on}` : ''}`,
+    stackRow: 'Stacked pull requests, merged in this order',
+    reviewLink: (n) => `Review PR #${n}`,
     waitingOn: (list) => `Waiting on ${list}`,
     unlisted: 'an issue that is not listed',
     stuck: (n) => `#${n} may be stuck`,
@@ -670,7 +686,8 @@ const MESSAGES = {
       owner: (l, ids, then) => `${l} ${plural(ids.length, 'needs', 'need')} you.${then ? ` That unblocks ${then}.` : ''}`,
       unblocks: (l, ids, then) => `${then} can start when ${l} ${plural(ids.length, 'is', 'are')} done.`,
       checking: (l) => `${l} can be reviewed once CI passes.`,
-      reviewing: (l) => `${l} can be merged after review.`,
+      reviewing: (l) => `${l} can be merged after Claude’s review.`,
+      yours: (l, ids) => `${l} ${plural(ids.length, 'waits', 'wait')} for you to review and merge.`,
       ready: (l, ids) => `${l} ${plural(ids.length, 'is', 'are')} ready to start.`,
       running: (l) => `Work on ${l} is in progress.`,
       nothing: () => 'No issue is ready to start.',
@@ -731,7 +748,7 @@ const MESSAGES = {
     shareXNote: 'X does not attach the picture for you. Save or copy it, then paste it into the post. Nothing is posted until you do it on X.',
     footer: `${PRODUCT} on GitHub`,
     settings: 'Settings',
-    settingsIntro: 'The starting values are fine as they are. You can change them at any time, here or by asking Claude.',
+    settingsIntro: 'Change them here, or ask Claude.',
     settingsScope: 'Change settings for',
     settingsAll: 'All repositories',
     setup: {
@@ -740,21 +757,21 @@ const MESSAGES = {
       noRepo: 'This repository only (not available from GitHub)',
       value: (on) => (on ? 'On' : 'Off'),
       same: (on) => `Same as all (${on ? 'On' : 'Off'})`,
-      effect: (on, from) => `In effect here: ${on ? 'On' : 'Off'} (${from})`,
-      from: { start: 'starting value', all: 'set for all repositories', repo: 'set for this repository', launch: 'fixed at launch' },
-      launch: 'Fixed by an option given when the dashboard started, so it cannot be changed here.',
-      when: { now: 'A change takes effect right away.', issue: 'A change takes effect from the next issue.', merge: 'A change takes effect at the next push or merge.' },
+      differs: (on) => `Only in the repository on screen: ${on ? 'On' : 'Off'}.`,
+      launch: (on) => `Fixed to ${on ? 'On' : 'Off'} when the dashboard was started.`,
+      idle: (name) => `Not used here while “${name}” is off.`,
+      when: { now: 'It is in effect now.', issue: 'It takes effect from the next issue.', merge: 'It takes effect at the next push or merge.' },
       waiting: 'Waiting to be turned off. Claude will ask you once in the Claude Code session; until then it stays on.',
       keep: 'Keep it on',
       loading: 'Loading.',
-      saved: (name) => `Saved: ${name}.`,
+      saved: (name, when) => `Saved: ${name}. ${when}`,
       savedWaiting: (name) => `Saved, but not in effect yet: ${name}. Claude will ask you once in the Claude Code session.`,
       locked: 'View only in this browser. Ask Claude in the session for the settings link and open it once; after that this address is enough. You can also just tell Claude what to change.',
       noKey: `View only: ${PRODUCT} could not make its key file. Check the permissions of its folder (~/.banto). You can also tell Claude what to change.`,
       problem: {
-        broken: 'settings.json is damaged. It was left as it is, and the starting values are in effect. Repair it or move it away to change settings.',
-        newer: `settings.json was written by another version of ${PRODUCT}. It was left as it is, and the starting values are in effect.`,
-        unreadable: 'settings.json cannot be read, so the starting values are in effect. Check its permissions.',
+        broken: 'settings.json is damaged. It was left as it is, and the starting values are in effect, with your review before merging on. Repair it or move it away to change settings.',
+        newer: `settings.json was written by another version of ${PRODUCT}. It was left as it is, and the starting values are in effect, with your review before merging on.`,
+        unreadable: 'settings.json cannot be read, so the starting values are in effect, with your review before merging on. Check its permissions.',
       },
       failed: {
         locked: 'Not saved: this browser is not allowed to change settings.',
@@ -823,6 +840,7 @@ const MESSAGES = {
     replyTitle: 'コメントを送る',
     reply: {
       label: (n) => `#${n} へのコメント`,
+      change: (n) => `PR #${n} で修正してほしい点`,
       choices: '選択肢(押すと入力欄に入ります。まだ送りません)',
       choice: (n, text) => `${n}(${text})`,
       to: (n, login) => `#${n} に、@${login} のコメントとして投稿します。`,
@@ -869,7 +887,7 @@ const MESSAGES = {
     loading: 'GitHubから読み込んでいます。',
     noIssues: 'Issueはありません。',
     noData: 'GitHubから情報を取れませんでした。',
-    status: { done: '完了', dropped: '取り下げ', review: 'レビュー待ち', working: '作業中', owner: 'あなたの判断待ち', ready: '着手できる', waiting: '待ち' },
+    status: { done: '完了', dropped: '取り下げ', review: 'Claudeが確認中', yours: 'あなたの確認待ち', working: '作業中', owner: 'あなたの判断待ち', ready: '着手できる', waiting: '待ち' },
     ci: { running: 'CI実行中', success: 'CI成功', failure: 'CI失敗', none: 'CIなし' },
     kind: { merged: 'マージ', done: '完了', opened: '新しいPR' },
     duration: (h, m) => (h ? `${h}時間${m}分` : m ? `${m}分` : '1分未満'),
@@ -899,6 +917,9 @@ const MESSAGES = {
     actualSize: '等倍',
     zoomFit: '全体を収める',
     toggleDone: (n, shown) => `完了 ${n}件を${shown ? '畳む' : '表示する'}`,
+    stack: (at, of, on) => `積み上げ ${at}/${of}${on ? `(#${on}の上)` : ''}`,
+    stackRow: '積み上げたPR(この順にマージします)',
+    reviewLink: (n) => `PR #${n} をレビューする`,
     waitingOn: (list) => `待っている相手: ${list}`,
     unlisted: '一覧にないIssue',
     stuck: (n) => `#${n} 止まっているかもしれません`,
@@ -976,7 +997,8 @@ const MESSAGES = {
       owner: (l, ids, then) => `${l}は、あなたの判断待ちです。${then ? `片付くと、${then}を始められます。` : ''}`,
       unblocks: (l, ids, then) => `${l}が終わると、${then}を始められます。`,
       checking: (l) => `${l}は、CIが通るとレビューに進めます。`,
-      reviewing: (l) => `${l}は、レビューが通ればマージできます。`,
+      reviewing: (l) => `${l}は、Claudeのレビューが通ればマージできます。`,
+      yours: (l) => `${l}は、あなたのレビューとマージを待っています。`,
       ready: (l) => `${l}は、すぐに着手できます。`,
       running: (l) => `${l}の作業が進んでいます。`,
       nothing: () => 'いま着手できるIssueはありません。',
@@ -1037,38 +1059,38 @@ const MESSAGES = {
     shareXNote: 'Xには画像が自動で付きません。保存かコピーをして、投稿画面に貼り付けてください。Xで投稿するまで、何も投稿されません。',
     footer: `GitHubの${PRODUCT}`,
     settings: '設定',
-    settingsIntro: '最初の値のままで使えます。ここからでも、Claudeに頼んでも、いつでも変えられます。',
-    settingsScope: '設定を変える範囲',
+    settingsIntro: '設定はここで変更できます。Claudeに頼んでも変更できます。',
+    settingsScope: '設定の対象',
     settingsAll: 'すべてのリポジトリ',
     setup: {
       groups: { work: '進め方', talk: 'やり取り', records: '記録' },
-      only: (repo) => `このリポジトリだけ(${repo})`,
-      noRepo: 'このリポジトリだけ(GitHubから取れません)',
+      only: (repo) => `このリポジトリのみ(${repo})`,
+      noRepo: 'このリポジトリのみ(GitHubから情報を取得できません)',
       value: (on) => (on ? 'オン' : 'オフ'),
-      same: (on) => `全体と同じ(${on ? 'オン' : 'オフ'})`,
-      effect: (on, from) => `ここで効いている値: ${on ? 'オン' : 'オフ'}(${from})`,
-      from: { start: '最初の値', all: 'すべてのリポジトリの設定', repo: 'このリポジトリの設定', launch: '起動時の指定で固定' },
-      launch: 'ダッシュボードの起動時の指定で固定されているため、ここでは変えられません。',
-      when: { now: '変えると、すぐ効きます。', issue: '変えると、次のIssueから効きます。', merge: '変えると、次のpushかマージから効きます。' },
-      waiting: 'オフにする確認待ちです。ClaudeがClaude Codeの画面で一度確かめるまで、オンのままです。',
+      same: (on) => `全体の設定に合わせる(${on ? 'オン' : 'オフ'})`,
+      differs: (on) => `表示中のリポジトリでは${on ? 'オン' : 'オフ'}になっています。`,
+      launch: (on) => `起動時の指定で${on ? 'オン' : 'オフ'}に固定されています。`,
+      idle: (name) => `「${name}」がオフの間は機能しません。`,
+      when: { now: 'すぐに反映されます。', issue: '次のIssueから反映されます。', merge: '次のpushまたはマージから反映されます。' },
+      waiting: 'オフにするには確認が必要です。Claude Codeの画面でClaudeの確認に答えるまで、オンのままです。',
       keep: 'オンのままにする',
       loading: '読み込んでいます。',
-      saved: (name) => `保存しました: ${name}`,
-      savedWaiting: (name) => `保存しましたが、まだ効いていません: ${name}。ClaudeがClaude Codeの画面で一度確かめます。`,
-      locked: 'このブラウザでは見るだけです。変えるには、Claude Codeの画面でClaudeに設定用のリンクを頼み、一度開いてください。次からは、いつものURLで変えられます。変えたい内容をClaudeに頼むこともできます。',
-      noKey: `鍵のファイルを作れなかったため、見るだけです。${PRODUCT}のフォルダ(~/.banto)の権限を確認してください。変えたい内容をClaudeに頼むこともできます。`,
+      saved: (name, when) => `保存しました: ${name}。${when}`,
+      savedWaiting: (name) => `保存しましたが、まだ反映されていません: ${name}。Claude Codeの画面で、Claudeが一度確認します。`,
+      locked: 'このブラウザでは閲覧のみできます。変更するには、Claude Codeの画面でClaudeに設定用のリンクを頼み、一度開いてください。次回からは、いつものURLで変更できます。変更をClaudeに頼むこともできます。',
+      noKey: `鍵のファイルを作成できなかったため、閲覧のみできます。${PRODUCT}のフォルダ(~/.banto)の権限を確認してください。変更をClaudeに頼むこともできます。`,
       problem: {
-        broken: 'settings.json が壊れています。ファイルはそのまま残し、最初の値で動いています。設定を変えるには、直すか、別の場所に移してください。',
-        newer: `settings.json は、別の版の${PRODUCT}が書いたものです。ファイルはそのまま残し、最初の値で動いています。`,
-        unreadable: 'settings.json を読めないため、最初の値で動いています。ファイルの権限を確認してください。',
+        broken: 'settings.json が壊れています。ファイルはそのまま残し、初期設定(マージ前のレビューのみオン)で動作しています。設定を変更するには、ファイルを修正するか、別の場所に移してください。',
+        newer: `settings.json は、別の版の${PRODUCT}が書いたものです。ファイルはそのまま残し、初期設定(マージ前のレビューのみオン)で動作しています。`,
+        unreadable: 'settings.json を読めないため、初期設定(マージ前のレビューのみオン)で動作しています。ファイルの権限を確認してください。',
       },
       failed: {
-        locked: '保存していません。このブラウザからは設定を変えられません。',
-        fixed: '保存していません。この設定は起動時の指定で固定されています。',
-        busy: '保存していません。ほかのプログラムが設定を変えている途中でした。もう一度試してください。',
-        repo: '保存していません。どのリポジトリか、GitHubからまだ取れていません。',
-        offline: 'ダッシュボードにつながりません。動いているか確認してください。',
-        other: '保存していません。フォルダの権限と空き容量を確認してください。',
+        locked: '保存できませんでした。このブラウザからは設定を変更できません。',
+        fixed: '保存できませんでした。この設定は起動時の指定で固定されています。',
+        busy: '保存できませんでした。ほかのプログラムが設定を変更していました。もう一度試してください。',
+        repo: '保存できませんでした。リポジトリの情報をGitHubからまだ取得できていません。',
+        offline: 'ダッシュボードに接続できません。起動しているか確認してください。',
+        other: '保存できませんでした。フォルダの権限と空き容量を確認してください。',
       },
     },
     sharing: {
@@ -1131,7 +1153,7 @@ function shareData(state, choices, productUrl) {
     total: state.progress.total,
     running: state.agents.filter((a) => !a.stalled).length,
     activeMs: state.totals?.activeMs || null,
-    nodes: issues.map((i) => i.status),
+    nodes: issues.map((i) => (i.status === 'yours' ? 'review' : i.status)), // whose review it is stays here
     edges: issues.flatMap((i, to) => i.blockedBy.filter((n) => at.has(n)).map((n) => [at.get(n), to])),
     repo: (choices.repo && state.github?.name) || null,
     titles: choices.titles ? issues.filter((i) => i.status === 'working').map((i) => clean(i.title)) : [],
@@ -1357,11 +1379,12 @@ function flash(node) {
 
 // The card's bottom row (CI, acceptance criteria, quiet agent). All three take two lines.
 const footCount = (i) => [i.pr, i.checks?.total, i.stalled].filter(Boolean).length;
-const cardHeight = (i) => (i.status === 'done' ? 52 : 72 + (footCount(i) ? (footCount(i) > 2 ? 40 : 21) : 0));
+const footLines = (i) => Math.ceil(footCount(i) / 2) + (i.stack ? 1 : 0); // the place in a stack has a line of its own
+const cardHeight = (i) => (i.status === 'done' ? 52 : 72 + [0, 21, 40, 59][footLines(i)]);
 // Only what a card shows, so that changes in times or usage do not redraw it.
 const face = (i) => ({
   n: i.n, title: i.title, status: i.status, group: i.group, stalled: i.stalled,
-  pr: i.pr ? { ci: i.pr.ci } : null, checks: i.checks, waitingOn: i.waitingOn, settledBy: i.settledBy,
+  pr: i.pr ? { ci: i.pr.ci } : null, checks: i.checks, waitingOn: i.waitingOn, settledBy: i.settledBy, stack: i.stack,
 });
 
 // ---------- Graph layout ----------
@@ -1513,11 +1536,13 @@ let githubAt = null;
 const lastStatus = new Map();
 let seenActivity = null;
 
+const stackMark = ({ at, of, on }) => mark('stack', t.stack(at, of, on), 'muted stack');
 const cardContent = (i, extra) => {
   const checks = i.checks.total
     ? el('span', 'mark muted', icon('checks'), el('span', 'sr', t.checksLabel), t.checks(i.checks.done, i.checks.total)) : null;
   const done = i.status === 'done';
   const foot = [
+    i.stack ? stackMark(i.stack) : null,
     i.pr ? ciMark(i.pr.ci) : null,
     done ? null : checks,
     i.stalled ? mark('alert', t.quiet, 's-owner') : null,
@@ -1631,7 +1656,7 @@ function place() {
   // Which cards are working is known only once the local records have been read.
   if (placed || !state.ready) return;
   placed = true;
-  const target = ['owner', 'working'].map((s) => plan.nodes.find((v) => v.issue.status === s)).find(Boolean);
+  const target = ['owner', 'yours', 'working'].map((s) => plan.nodes.find((v) => v.issue.status === s)).find(Boolean);
   // A reader who has already moved is left alone.
   if (!target || box.scrollLeft || box.scrollTop) return;
   // Scroll only along the sides where the card would be out of sight.
@@ -1801,19 +1826,23 @@ function renderSide() {
   // An issue being written to stays listed, so that no update takes the draft away.
   const writing = (n) => !!(drafts.get(n)?.text || drafts.get(n)?.sending);
   const owner = state.issues
-    .filter((i) => i.status === 'owner' || writing(i.n) || (talking.has(i.n) && i.status !== 'done' && i.status !== 'dropped'))
+    .filter((i) => i.status === 'owner' || i.status === 'yours' || writing(i.n) || drafts.get(i.n)?.note || (talking.has(i.n) && i.status !== 'done' && i.status !== 'dropped'))
     .map((i) => {
       const r = talking.get(i.n);
-      const reply = !!openQuestion(i.n) || writing(i.n) || !!drafts.get(i.n)?.note;
+      const reply = asksOwner(i.n) || writing(i.n) || !!drafts.get(i.n)?.note;
+      if (i.review && !r) return { n: i.n, title: i.title, summary: i.review.look, pr: i.pr.n, url: i.pr.url, reply };
       return { n: i.n, title: i.title, state: r?.state, summary: r?.question, reply };
     });
   keyed($('owner'), owner, (i) => i.n, () => el('li', '', cardButton('link'), el('div'), el('div')), (li, i) => {
     const [button, more, slot] = li.children;
     button.dataset.n = i.n;
     fill(button, el('span', 'mark s-owner', icon('owner'), `#${i.n}`), ' ', el('span', 'name', i.title));
+    const review = i.pr && external(i.url, t.reviewLink(i.pr));
+    if (review) review.dataset.key = `review-${i.n}`;
     fill(more,
       i.summary ? el('p', 'ask clamp', i.summary) : null,
-      i.state === 'answered' ? mark('running', t.talk.answered, 's-working') : null);
+      i.state === 'answered' ? mark('running', t.talk.answered, 's-working') : null,
+      review || null);
     mount(slot, i.reply ? replyNode('list', i.n) : null);
   });
   for (const i of owner) if (i.reply) replyNode('list', i.n).draw();
@@ -1911,6 +1940,16 @@ function relation(issue, n) {
   return b;
 }
 
+// The whole stack an issue is in, from the bottom.
+function stackOf(issue) {
+  if (!issue.stack) return [];
+  const pile = [issue.n];
+  const find = (match) => state.issues.find((x) => x.stack && match(x) && !pile.includes(x.n))?.n;
+  for (let n; (n = find((x) => state.issues.some((y) => y.n === pile[0] && y.stack.on === x.n)));) pile.unshift(n);
+  for (let n; (n = find((x) => x.stack.on === pile.at(-1)));) pile.push(n);
+  return pile;
+}
+
 function renderDetail() {
   const i = state?.issues.find((x) => x.n === selected);
   const pane = $('detail');
@@ -1986,8 +2025,11 @@ function renderDetail() {
   const settled = i.blockedBy.filter((n) => byId.get(n)?.status === 'done');
   const next = state.issues.filter((x) => x.blockedBy.includes(i.n) && x.status !== 'done' && x.status !== 'dropped').map((x) => x.n);
   const named = (list) => list.map((n) => [n, byId.get(n)?.title, byId.get(n)?.status]);
-  $('relations').hidden = !(i.waitingOn.length || i.unlisted || next.length || settled.length);
-  swap($('relationsBody'), [named(i.waitingOn), i.unlisted, named(next)], () => [
+  const pile = stackOf(i);
+  $('relations').hidden = !(i.waitingOn.length || i.unlisted || next.length || settled.length || pile.length);
+  swap($('relationsBody'), [named(pile), named(i.waitingOn), i.unlisted, named(next)], () => [
+    pile.length ? el('h3', '', t.stackRow) : null,
+    ...pile.map((n) => relation(byId.get(n), n)),
     i.waitingOn.length || i.unlisted ? el('h3', '', t.waitingRow) : null,
     ...i.waitingOn.map((n) => relation(byId.get(n), n)),
     i.unlisted ? el('p', 'note', t.moreIssues(i.unlisted)) : null,
@@ -2419,7 +2461,7 @@ async function saveSetting(item, value) {
     if (ok) {
       setup = data;
       const waiting = data.items.find((i) => i.key === item.key)[scope].waiting;
-      text = t.setup[waiting ? 'savedWaiting' : 'saved'](item.words[LANG].name);
+      text = t.setup[waiting ? 'savedWaiting' : 'saved'](item.words[LANG].name, t.setup.when[item.from]);
     } else text = t.setup.problem[data.error] ?? t.setup.failed[data.error] ?? t.setup.failed.other;
   } catch {
     text = t.setup.failed.offline;
@@ -2434,24 +2476,35 @@ function settingRow(item, scope, writable) {
   const { value, waiting } = item[scope];
   const fixed = item.effective.from === 'launch';
   const id = `setting-${item.key}`;
-  const choice = el('select');
-  const options = [[true, t.setup.value(true)], [false, t.setup.value(false)]];
-  if (scope === 'repo') options.unshift([null, t.setup.same(item.all.value)]);
-  choice.append(...options.map(([v, text]) => {
-    const option = el('option', '', text);
-    option.value = String(v);
-    return option;
-  }));
-  choice.value = String(value);
+  // For all repositories it is on or off; one repository can also follow the others.
+  const choice = scope === 'all' ? el('button', 'switch', t.setup.value(value)) : el('select');
+  if (scope === 'all') {
+    choice.type = 'button';
+    choice.setAttribute('role', 'switch');
+    choice.setAttribute('aria-checked', value);
+    choice.addEventListener('click', () => { if (!sending) saveSetting(item, !value); });
+  } else {
+    choice.append(...[[null, t.setup.same(item.all.value)], [true, t.setup.value(true)], [false, t.setup.value(false)]].map(([v, text]) => {
+      const option = el('option', '', text);
+      option.value = String(v);
+      return option;
+    }));
+    choice.value = String(value);
+    choice.addEventListener('change', () => saveSetting(item, { true: true, false: false, null: null }[choice.value]));
+  }
   choice.disabled = !writable || fixed;
   choice.dataset.key = item.key;
   choice.setAttribute('aria-labelledby', id);
   choice.setAttribute('aria-describedby', `${id}-about`);
-  choice.addEventListener('change', () => saveSetting(item, { true: true, false: false, null: null }[choice.value]));
   const title = el('strong', '', name);
   title.id = id;
-  const text = el('div', '', el('p', '', about), el('p', 'note muted', fixed ? t.setup.launch : t.setup.when[item.from]),
-    el('p', 'note', t.setup.effect(item.effective.value, t.setup.from[item.effective.from])));
+  // What is shown is what counts, unless a line says otherwise.
+  const now = item.effective.value;
+  const notes = [
+    fixed ? t.setup.launch(now) : now !== (value ?? item.all.value) ? t.setup.differs(now) : null,
+    item.idle ? t.setup.idle(setup.items.find((i) => i.key === item.needs).words[LANG].name) : null,
+  ].filter(Boolean);
+  const text = el('div', '', el('p', 'muted', about), ...notes.map((line) => el('p', 'note s-owner', line)));
   text.id = `${id}-about`;
   const row = el('li', 'setting', el('div', '', title, text), choice);
   if (waiting) {
@@ -2704,13 +2757,18 @@ const replyNodes = new Map();
 let unlocked = null; // whether the server accepts this browser's key
 
 const openQuestion = (n) => state.decisions.find((r) => r.n === n && r.state === 'asked' && r.question);
+// A pull request that waits for the owner's review takes comments too. An open question comes first.
+const openReview = (n) => (openQuestion(n) ? null : state.issues.find((i) => i.n === n && i.review)?.pr);
+const asksOwner = (n) => !!(openQuestion(n) || openReview(n));
 // Where the comment goes, and its page on GitHub.
 function targetOf(n) {
   const asked = openQuestion(n);
   const issue = state.issues.find((i) => i.n === n);
+  const review = openReview(n);
   return {
-    n: asked?.thread ?? n,
-    url: asked?.url ?? state.decisions.find((r) => r.n === n)?.url ?? issue?.url ?? '',
+    n: asked?.thread ?? review?.n ?? n,
+    review: !!review,
+    url: asked?.url ?? review?.url ?? state.decisions.find((r) => r.n === n)?.url ?? issue?.url ?? '',
     choices: (asked?.choices ?? []).map((c) => t.reply.choice(c.n, c.text.replace(/[.\u3002]$/, ''))),
     closed: !issue || issue.status === 'done' || issue.status === 'dropped',
   };
@@ -2814,7 +2872,7 @@ function replyNode(where, n) {
     const target = targetOf(n);
     const blocked = blockerOf(target);
     // In the list, the box goes away once answered; the detail pane always offers a further word.
-    const wanted = where === 'detail' || !!openQuestion(n) || !!d.text || d.sending;
+    const wanted = where === 'detail' || asksOwner(n) || !!d.text || d.sending;
     // What has been written stays in sight even when it cannot be sent.
     form.hidden = !wanted || (!!blocked && !d.text);
     const sig = JSON.stringify(target.choices);
@@ -2829,8 +2887,9 @@ function replyNode(where, n) {
         return b;
       }));
     }
-    input.setAttribute('aria-label', say.label(target.n));
-    input.placeholder = say.label(target.n);
+    const label = target.review ? say.change(target.n) : say.label(target.n);
+    input.setAttribute('aria-label', label);
+    input.placeholder = label;
     if (input.value !== d.text) input.value = d.text;
     input.readOnly = d.sending;
     to.textContent = state.answer.login ? say.to(target.n, state.answer.login) : '';
@@ -2851,12 +2910,12 @@ function replyNode(where, n) {
       status.replaceChildren(...[result, there && ' ', there].filter(Boolean));
     }
     // The way to GitHub is at hand, unless the result just above already offers it.
-    const label = openQuestion(n) && state.answering && blocked && blocked !== 'loading' ? t.answerLink : t.onGitHub;
+    const way = target.review ? t.reviewLink(target.n) : openQuestion(n) && state.answering && blocked && blocked !== 'loading' ? t.answerLink : t.onGitHub;
     link.hidden = !target.url || !!d.note?.url || (where === 'list' && !openQuestion(n));
-    const linkSig = JSON.stringify([target.url, label]);
+    const linkSig = JSON.stringify([target.url, way]);
     if (link.sig !== linkSig) {
       link.sig = linkSig;
-      const a = external(target.url, label);
+      const a = external(target.url, way);
       a.dataset.key = `answer-${n}`;
       link.replaceChildren(a);
     }

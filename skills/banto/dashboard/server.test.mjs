@@ -840,3 +840,30 @@ test('signed out, what was shown stays, and signing in brings it back', async ()
   await collector.refreshGithub();
   assert.equal(collector.snapshot().githubError, null);
 });
+
+const pull = (number, headRefName, baseRefName = 'main', extra = {}) => ({ number, title: 'pr', state: 'OPEN', headRefName, baseRefName, url: 'u', ...extra });
+const handed = (n, id = 1) => ({ id, n, author: 'banto', kind: 'review', re: [], body: 'Look at **this**.\n\n**Checked**: x', at: `2026-01-01T00:00:0${id}Z`, updated: `2026-01-01T00:00:0${id}Z`, url: 'u' });
+
+test('a review by Claude and one by the user are told apart, and the latter is announced', () => {
+  const input = { issues: [issue(1), issue(2)], prs: [pull(11, 'issue-1-a'), pull(12, 'issue-2-b')], comments: [handed(12)] };
+  const state = buildState(input);
+  assert.deepEqual(state.issues.map((i) => [i.status, i.review?.look ?? null]), [['review', null], ['yours', 'Look at this.']]);
+  assert.deepEqual(state.alerts, [{ key: 'review:1', kind: 'owner', n: 2, title: 'Issue 2' }]);
+  assert.deepEqual(state.next.map((l) => [l.kind, l.ids]), [['yours', [2]], ['reviewing', [1]]]);
+  // It is not a question, so it is not among the decisions.
+  assert.deepEqual(state.decisions, []);
+  const wrote = { ...handed(12, 2), author: 'owner', kind: null, body: 'Rename it' };
+  assert.equal(buildState({ ...input, comments: [handed(12), wrote] }).issues[1].status, 'review');
+  assert.equal(buildState({ ...input, comments: [handed(12), wrote], readsComments: false }).issues[1].status, 'yours');
+});
+
+test('stacked pull requests have a place, also before the top one is opened', () => {
+  const tree = (branch) => ({ path: `/w/${branch}`, branch });
+  const state = buildState({
+    issues: [issue(1), issue(2, { blockedBy: blocked(1) }), issue(3, { blockedBy: blocked(2) }), issue(4), issue(5, { blockedBy: blocked(1, 4) })],
+    prs: [pull(11, 'issue-1-a'), pull(12, 'issue-2-b', 'issue-1-a'), pull(14, 'issue-4-d')],
+    worktrees: ['issue-1-a', 'issue-2-b', 'issue-3-c', 'issue-5-e'].map(tree),
+  });
+  assert.deepEqual(state.issues.map((i) => i.stack), [{ at: 1, of: 3, on: null }, { at: 2, of: 3, on: 1 }, { at: 3, of: 3, on: 2 }, null, null]);
+  assert.equal(state.issues[2].status, 'working');
+});
