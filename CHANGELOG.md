@@ -1,0 +1,16 @@
+# Changelog
+
+What changes for people who use Banto. Versions follow [Semantic Versioning](https://semver.org); while the version starts with 0, a new minor version can also change how something works.
+
+## Unreleased
+
+## 0.1.0 - 2026-12-27
+
+First public version.
+
+- A skill with which Claude acts as product manager: it splits a request into GitHub issues, has subagents work through them in dependency order, and reviews and merges their pull requests. It asks once before the first push and merge in a repository.
+- A dashboard on your own computer, in English and Japanese: the dependency graph, running agents, history, estimated cost, usage limits that stopped work, and agents that may be stuck.
+- Decisions in issue comments, answered on GitHub or on the dashboard.
+- Settings for all repositories or a single one, such as stacked pull requests, your own review before merging, and low usage.
+- Rules of your own for how the work goes, in plain Markdown.
+- A summary of the work so far, in words and numbers, and a picture to share.
