@@ -4,8 +4,9 @@ import { runGh, SIGNED_OUT } from '../gh.mjs';
 import { failureOf } from './answer.mjs';
 import { MAIN_WAIT_MS, COMMENTS_MS, POST_MS, COMMENTS_DAYS, VIEW_MS, ISSUE_LIMIT, ACTIVE_MS, HISTORY_SHOWN, CLOSED_LIMIT, COUNTS_MS } from './config.mjs';
 import { clip, parseWorktrees, issueOfBranch, slashes } from './judge.mjs';
-import { createMainReader, mainUsageOf } from './pm.mjs';
+import { createMainReader, mainUsageOf, mainLimitsOf } from './pm.mjs';
 import { usageOf, costOf, costPartsOf, PRICES_CHECKED } from './prices.mjs';
+import { readStored, remainingOf } from './quota.mjs';
 import { createAgentReader } from './records.mjs';
 import { shares, buildState } from './state.mjs';
 import { countsArgs, parseCounts, isDone, buildTotals } from './totals.mjs';
@@ -33,7 +34,7 @@ const PR_FIELDS = 'number,title,state,headRefName,headRefOid,isDraft,statusCheck
 // Claude Code keeps its records under CLAUDE_CONFIG_DIR when that is set.
 export const projectsDirOf = (env = process.env) => join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
 
-export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, saves = () => true, countsMain = () => true, readsComments = () => true, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS, postMs = POST_MS }) {
+export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, saves = () => true, countsMain = () => true, readsComments = () => true, showsLimits = () => true, home = null, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS, postMs = POST_MS }) {
   // Comments stay in memory only.
   const comments = new Map();
   let self = null;
@@ -51,6 +52,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   let localBranches = [];
   let main = []; // the main conversations' share, from the last finished read
   let mainScan = null;
+  let mainLimits = [];
   let mainContext = null; // the size of the main conversation that answered last; never saved
   let mainReading = true;
   let prHeads = null; // branch names of pull requests, for saving before a page has asked GitHub
@@ -132,6 +134,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     if (!countsMain(github.id)) {
       main = [];
       mainContext = null;
+      mainLimits = [];
       mainReading = true; // for when it is turned on
       return;
     }
@@ -141,6 +144,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     clearTimeout(timer);
     if (!conversations || !countsMain(github.id)) return;
     const mine = new Set(agents.map((a) => (a.saved ? a.id.slice('saved-'.length) : agentKey(a.id))));
+    mainLimits = mainLimitsOf(conversations, mine);
     main = mainUsageOf(conversations, { mine, counted: readAgents.responses?.() });
     mainContext = main.map((c) => c.context).filter(Boolean).sort((a, b) => b.at - a.at)[0] ?? null;
     if (saving() && github.id) main = store.combineMain({ repo: github.name, repoId: github.id }, main);
@@ -185,7 +189,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   function history(n) {
     const all = local.agents.filter((a) => a.issue === n)
       .flatMap((a) => {
-        const running = !a.ended && Date.now() - a.lastAt < ACTIVE_MS;
+        const running = !a.ended && !a.limit && Date.now() - a.lastAt < ACTIVE_MS;
         return (a.history ?? []).map(({ at, end, text, kind }) => ({
           at, ...(end !== undefined ? { end } : running && { running }), text, kind, model: a.model,
         }));
@@ -241,7 +245,10 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     saving: saving(),
     saveFailed: saving() && store.failed(),
     countingMain: countsMain(github.id),
-    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), pmContext: countsMain(github.id) ? mainContext : null, comments: [...comments.values()], olderMark, readsComments: readsComments(github.id) }),
+    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), pmContext: countsMain(github.id) ? mainContext : null, comments: [...comments.values()], olderMark, readsComments: readsComments(github.id),
+      mainLimits: countsMain(github.id) ? mainLimits : [],
+      // null: the display of usage limits is turned off.
+      quota: showsLimits(github.id) ? remainingOf(readStored(home), Date.now()) : null }),
   });
 
   // Whose name a comment sent from here would carry, and why one cannot be sent (null: it can).

@@ -5,12 +5,12 @@ import { t } from './language.js';
 // ---------- Cards ----------
 
 // The card's bottom row (CI, acceptance criteria, quiet agent). All three take two lines.
-const footCount = (i) => [i.pr, i.checks?.total, i.stalled].filter(Boolean).length;
+const footCount = (i) => [i.pr, i.checks?.total, i.stalled || i.limited].filter(Boolean).length;
 const footLines = (i) => Math.ceil(footCount(i) / 2) + (i.stack ? 1 : 0); // the place in a stack has a line of its own
 const cardHeight = (i) => (i.status === 'done' ? 52 : 72 + [0, 21, 40, 59][footLines(i)]);
 // Only what a card shows, so that changes in times or usage do not redraw it.
 export const face = (i) => ({
-  n: i.n, title: i.title, status: i.status, group: i.group, stalled: i.stalled,
+  n: i.n, title: i.title, status: i.status, group: i.group, stalled: i.stalled, limited: i.limited,
   pr: i.pr ? { ci: i.pr.ci } : null, checks: i.checks, waitingOn: i.waitingOn, settledBy: i.settledBy, stack: i.stack,
 });
 

@@ -2,6 +2,7 @@
 import { IDLE_MS, RECORD_CHARS, HISTORY_PER_AGENT, CHUNK_BYTES, LINE_LIMIT, HEAD_BYTES } from './config.mjs';
 import { clip, issueOfBranch, pathAt, slashes, matchIssue } from './judge.mjs';
 import { addUsage, contextOf } from './usage.mjs';
+import { limitOfRow, isReply } from './quota.mjs';
 import { open, readdir, stat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -38,7 +39,7 @@ export function kindOfTool(name) {
 
 // What is accumulated for one agent as its record grows.
 export const newRecord = () => ({
-  model: null, activity: null, history: [], open: new Map(), usage: new Map(), spans: [], record: [], recordChars: 0, context: null, ended: false, handback: false, rows: 0, replies: 0,
+  model: null, activity: null, history: [], open: new Map(), usage: new Map(), spans: [], record: [], recordChars: 0, context: null, ended: false, handback: false, rows: 0, replies: 0, limit: null, repliedAt: 0,
 });
 
 export function addRow(acc, row) {
@@ -81,6 +82,17 @@ export function addRow(acc, row) {
 
   const model = typeof m.model === 'string' && !m.model.startsWith('<') ? clip(m.model, 40) : null;
   acc.replies++;
+  // Stopped by a usage limit: not the end of the agent. The next real response clears it.
+  const limit = limitOfRow(row);
+  if (limit) {
+    acc.limit = limit;
+    acc.ended = false;
+    return acc;
+  }
+  if (isReply(row)) {
+    acc.limit = null;
+    acc.repliedAt = at || acc.repliedAt;
+  }
   acc.model = model ?? acc.model;
   acc.ended = m.stop_reason === 'end_turn' || m.stop_reason === 'stop_sequence';
   for (const call of blocks) {
@@ -201,7 +213,8 @@ export function createAgentReader(projectsDir) {
             const finished = !!meta?.finished && info.mtimeMs <= (await stat(metaPath)).mtimeMs + 5000;
             found.push({
               id: name.slice(0, -6), issue, model: acc.model ?? meta?.model ?? null, activity: acc.activity,
-              lastAt: Math.round(info.mtimeMs), ended: finished || acc.ended,
+              lastAt: Math.round(info.mtimeMs), ended: !acc.limit && (finished || acc.ended),
+              limit: acc.limit, repliedAt: acc.repliedAt,
               spans: acc.spans, usage: acc.usage, history: acc.history, context: acc.context,
             });
           } catch (e) {

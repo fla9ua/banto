@@ -17,6 +17,7 @@ Node's standard library only, no build step. Open only the file you need.
 | `prices.mjs` | Token prices and costs |
 | `totals.mjs` | Numbers for the summary |
 | `usage.mjs` | Saved numbers |
+| `quota.mjs` | Usage limits: hit (from records) and left (from `../limits.mjs`) |
 | `answer.mjs` | Checking a comment sent from the page |
 | `access.mjs` | The browser's key for writing |
 | `config.mjs` | Product name and fixed numbers |
@@ -39,6 +40,7 @@ Node's standard library only, no build step. Open only the file you need.
 | `share.js`, `share-data.js` | Share dialog and picture; what may be shared |
 | `settings.js` | Settings dialog and the key |
 | `notify.js` | Browser notifications |
+| `quota.js` | Usage limits at the top of the screen |
 
 The server hands out only the files in `served.mjs`, read when it starts. Add a new file there; a test fails otherwise.
 A module may import from one that imports it back, so use such imports only inside functions.

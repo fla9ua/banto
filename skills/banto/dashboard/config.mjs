@@ -40,4 +40,6 @@ export const CONTEXT_LARGE = 150_000;
 // The main conversation's size is shown only this long after its last response: one left behind for a new
 // conversation must not go on asking to be shortened.
 export const CONTEXT_SHOWN_MS = 3600_000;
+export const LOW_LEFT = 20; // percent of a usage limit: at or under this it is pointed out as running out
+export const LIFT_MARGIN_MS = 60_000; // a response logged this soon after a limit may have been on its way
 export const MAIN_WAIT_MS = 200; // the screen does not wait longer than this for main conversations

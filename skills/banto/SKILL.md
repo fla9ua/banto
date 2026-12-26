@@ -82,20 +82,19 @@ Give each issue whose dependencies are done a subagent, at most 4 at a time.
 - Keep its conversation small: tell it where to look (the files and lines you found), not to read whole files, to cut command output to what it needs, to open only the images it must see, and to report briefly.
 
 ### Show the status (required)
-Before you start the first subagent, start the local dashboard in the background, confirm that its URL opens, and give the user the URL. Never skip this. It shows the dependency graph, running subagents, what waits on the user, and pull requests with CI.
+Before you start the first subagent, start the local dashboard in the background, confirm that its URL opens, and give the user the URL. Never skip this.
 
 ```sh
 node "${CLAUDE_SKILL_DIR}/dashboard/server.mjs" /path/to/repository
 ```
 
 - It needs Node.js 22.18+ or 24.2+.
-- It listens on `127.0.0.1`, port 4777 by default (`--port N` to change it). If the port is taken, it uses the next free one, so **take the URL from its output** instead of assuming the port.
-- List several repository paths to switch between them on one screen.
-- If one of the same version already shows them, the command prints its URL and exits: no need to check beforehand.
+- It listens on `127.0.0.1`, port 4777 by default (`--port N`), or the next free one, so **take the URL from its output**.
+- Several repository paths can be listed. If one of the same version already shows them, it prints its URL and exits: no need to check first.
 - The only thing it writes to GitHub is a comment the user writes there and presses send on (the `answer_here` [setting](#settings)).
-- It also prints a link that lets the user's browser change the settings and send comments. The link works once, within an hour. **When it says there are no settings yet, give the user that link instead of the plain URL** (it opens the settings screen), and say that the starting values are fine and that they can change them later. Do not wait for them: carry on with the starting values. From then on, give the plain URL.
+- It also prints a link that lets the user's browser change the settings and send comments. The link works once, within an hour. **When it says there are no settings yet, give the user that link instead of the plain URL** (it opens the settings screen), say that the starting values are fine, and carry on without waiting. From then on, give the plain URL.
 - If the user wants to change settings or answer on the page and it says "view only" or that the browser cannot send, run the same command again and give them the new link. Never put the link in an issue, a comment or a file, and never open it or send a comment through the dashboard yourself: it would read as the user's own words.
-- While it runs, it saves each agent's time, tokens and amounts under `~/.banto/usage/`, because Claude Code deletes its records after a while. If the user does not want that, turn off the `save_numbers` setting. `--no-save` and `--save-dir DIR` decide it for one start.
+- While it runs, it saves each agent's time, tokens and amounts under `~/.banto/usage/` (Claude Code deletes its records after a while). If the user does not want that, turn off the `save_numbers` setting. `--no-save` and `--save-dir DIR` decide it for one start.
 - After the plugin is updated, start it again; if the output says an older version is still running, stop that process if you started it, and otherwise tell the user.
 - When you resume a conversation, first [read the owner's unanswered comments](#comments-and-the-owners-decisions). Then check that the dashboard is still running and restart it if it has stopped.
 - Include the URL whenever you report progress.
@@ -124,7 +123,7 @@ Stop when P1 and P2 are done and you can call it complete, when only `needs-owne
 
 This section applies while the `comment_decisions` [setting](#settings) is on. When it is off, ask in the session, and use only the `note` and `review` kinds below.
 
-The user can answer on GitHub or from the dashboard. Either way it is an unmarked comment from their account. You write with the same GitHub account as the user. **Only the mark that `comments.mjs` puts on the first line tells your comments from theirs**, so post every comment on an issue or pull request with it, without exception. An unmarked comment of yours would later be read as the user's answer.
+An answer from GitHub or the dashboard is an unmarked comment from the user's account. You write with the same GitHub account as the user. **Only the mark that `comments.mjs` puts on the first line tells your comments from theirs**, so post every comment on an issue or pull request with it, without exception. An unmarked comment of yours would later be read as the user's answer.
 
 ```sh
 node "${CLAUDE_SKILL_DIR}/comments.mjs" post question 12 --lang ja <<'EOF'
@@ -181,7 +180,7 @@ Then act on it: write the decision into the issue's body (goal or acceptance cri
 
 **Resuming.** At the start of a resumed session, run `settings.mjs show`, then `comments.mjs watch --once`, and reply to what it lists before other work.
 
-Conversation comments on issues and pull requests are read. Comments on lines of code are read only on pull requests handed over for review. The owner is the account `gh` is signed in to; `--owner LOGIN` (or `BANTO_OWNER`, which the dashboard also reads) names someone else.
+Comments on lines of code are read only on pull requests handed over for review. The owner is the account `gh` is signed in to; `--owner LOGIN` (or `BANTO_OWNER`, which the dashboard also reads) names someone else.
 
 ## Keep usage low
 
@@ -190,6 +189,10 @@ Every response rereads the whole conversation. The issues hold the state: when y
 In a new conversation, after the [resuming steps](#comments-and-the-owners-decisions), read only the `roadmap` issue, the open issues with what blocks them, the worktrees, and the open pull requests.
 
 Read `${CLAUDE_SKILL_DIR}/references/saving-usage.md` to choose a model, group issues or save usage.
+
+## Usage limits
+
+An agent that a usage limit stopped has not failed: do not retry or replace it while the limit holds. Afterwards, and when the user asks to see what is left of their limits (or to undo that), follow `references/usage-limits.md`. Change Claude Code's settings only when the user asks, after showing them the change and getting their yes.
 
 ## Reporting to the user
 

@@ -65,6 +65,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
   // Until the repository is known, one that has it turned off could be this one.
   const countsMain = (repoId) => settings.value('count_main', repoId) && (!!repoId || !settings.anyRepo('count_main', false));
   const readsComments = (repoId) => settings.value('comment_decisions', repoId);
+  const showsLimits = (repoId) => settings.value('show_limits', repoId);
   const store = saveDir ? createUsageStore(saveDir, { priceOf: costOf, checked: PRICES_CHECKED, allowed: ({ repoId, session }) => saves(repoId) && (!session || countsMain(repoId)) }) : null;
   const readAgents = createAgentReader(options.projectsDir ?? projectsDirOf());
   const readMain = createMainReader(options.projectsDir ?? projectsDirOf());
@@ -72,7 +73,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
   const send = (res, event, data) => res.write(`event: ${event}\ndata: ${data}\n\n`);
 
   const targets = repos.map((path, id) => {
-    const collector = createCollector({ ...options, repo: path, readAgents, readMain, store, saves, countsMain, readsComments });
+    const collector = createCollector({ ...options, repo: path, readAgents, readMain, store, saves, countsMain, readsComments, showsLimits, home });
     const viewers = new Set();
     let last = null;
     const list = () => targets.map((t) => t.collector.name());

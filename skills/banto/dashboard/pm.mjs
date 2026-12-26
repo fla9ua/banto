@@ -3,19 +3,20 @@
 import { open, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { addUsage, agentKey, contextOf, mergeSpans } from './usage.mjs';
+import { limitOfRow, isReply } from './quota.mjs';
 
 const CHUNK_BYTES = 1024 * 1024;
 const LINE_LIMIT = 32 * 1024 * 1024;
 const IDLE_MS = 10 * 60_000; // as for agents: longer gaps do not count as time spent
 // Only lines holding one of these are parsed: responses, launch results, and reports of agents.
-const MARKS = ['"usage"', '"agentId"', 'task-notification', '"compact_boundary"'].map((m) => Buffer.from(m));
+const MARKS = ['"usage"', '"agentId"', 'task-notification', '"compact_boundary"', '"isApiErrorMessage"'].map((m) => Buffer.from(m));
 // An agent is an Issue's agent when its brief names an issue branch. This must not depend on the
 // repository: every dashboard has to cut a conversation at the same places.
 const ISSUE_AGENT = /(?<![\w-])issue-\d+/;
 
 export const newConversation = () => ({
   launches: new Map(), agents: new Map(), first: null, firstAt: 0, current: null,
-  usage: new Map(), of: new Map(), open: null, lastAt: null, context: null,
+  usage: new Map(), of: new Map(), open: null, lastAt: null, context: null, limit: null, repliedAt: 0, model: null,
 });
 
 // Each response belongs to the agent the conversation turned to last: launched, told something,
@@ -46,6 +47,9 @@ export function addMainRow(conv, row) {
   if (row.type !== 'assistant') return conv;
 
   const at = Date.parse(row.timestamp);
+  const limit = limitOfRow(row);
+  if (limit) conv.limit = limit;
+  else if (isReply(row)) [conv.limit, conv.repliedAt, conv.model] = [null, at || conv.repliedAt, m.model];
   for (const call of blocks) {
     if (call?.type !== 'tool_use') continue;
     if ((call.name === 'Agent' || call.name === 'Task') && ISSUE_AGENT.test(call.input?.prompt ?? '')) {
@@ -100,6 +104,11 @@ export function mainUsageOf(conversations, { mine, counted = new Set(), now = Da
       return usage.size ? [{ id, usage, spans: mergeSpans(spans), context: conv.context }] : [];
     });
 }
+
+// Whether a limit stopped the main conversations that ran this repository's agents, and when they last answered.
+export const mainLimitsOf = (conversations, mine) => conversations
+  .filter(([, c]) => [...c.agents.keys()].some((id) => mine.has(agentKey(`agent-${id}`))))
+  .map(([, { limit, repliedAt, model }]) => ({ limit, repliedAt, model }));
 
 // Reads from offset to size. A half-written line waits for next time.
 async function readMore(path, entry, size) {
