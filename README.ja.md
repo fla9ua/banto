@@ -26,12 +26,12 @@ Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用�
 </picture>
 </p>
 
-下には、担当の作業が新しい順に並び、読む、編集、コマンド、検索がアイコンで分かります。このIssueを待っているIssueも出ます。
+下には、担当の作業が終わった時刻(終わっていなければ「実行中」)と一緒に新しい順に並び、読む、編集、コマンド、検索がアイコンで分かります。このIssueを待っているIssueも出ます。
 
 <p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/issue-history-ja-dark.png">
-  <img width="312" alt="5番のIssueの作業履歴。テストの失敗、修正、成功、Pull Requestの作成" src="docs/images/issue-history-ja-light.png">
+  <img width="312" alt="5番のIssueの作業履歴と終了時刻。テストの成功、Pull Requestの作成、実行中のCI待ち" src="docs/images/issue-history-ja-light.png">
 </picture>
 </p>
 
@@ -134,16 +134,28 @@ Bantoが役に立ったら、GitHubのStarや、進み具合の画像の共有�
 - `gh` で取る、Issue、Pull Request、リポジトリの公開設定。画面にはIssueのチェック項目の文も出ますが、共有の画像や文には含まれません。
 - `git` で取る、作業ツリー、ブランチ、最新のコミット、未コミットのファイル数
 
-待ち受けるのは `127.0.0.1` だけです。GitHubにもリポジトリにも書き込まず、利用状況も集めません。ダッシュボード自体の通信は、`gh` を通したGitHubとの通信だけです。`gh` には、[独自の利用状況の収集と、その止め方](https://cli.github.com/telemetry)があります。ログイン機能はないので、同じコンピュータのほかの利用者やプログラムからも開けます。
+待ち受けるのは `127.0.0.1` だけです。GitHubにもリポジトリにも書き込まず、利用状況も集めません。書き込むのは、手元に残す[数字の保存](#数字の保存)だけです。ダッシュボード自体の通信は、`gh` を通したGitHubとの通信だけです。`gh` には、[独自の利用状況の収集と、その止め方](https://cli.github.com/telemetry)があります。ログイン機能はないので、同じコンピュータのほかの利用者やプログラムからも開けます。
 
 ここに書いたのはダッシュボードのことです。開発作業はClaude Code上で動くため、Claudeが読んだ内容は、通常どおりモデルに送られます。
+
+## 数字の保存
+
+Claude Codeは、[古い記録を既定で30日後に削除します](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically)。所要時間と金額が一緒に消えないように、ダッシュボードはIssueに結び付いた担当の数字を保存します。
+
+- **何を**: 担当とリポジトリごとに、小さなJSONファイルを1つ作ります。中身は、リポジトリの名前とGitHubのID、Issue番号、作業した時刻の区間、応答ごとの識別子(ハッシュ)、モデル名、トークン数、金額の目安、単価の確認日です。会話、プロンプト、コマンド、説明文、ファイル名、パス、ブランチ名、メールアドレスは保存しません。
+- **どこに**: `~/.banto/usage/`。`--save-dir DIR` か環境変数 `BANTO_SAVE_DIR` で変えられます。Bantoが作るフォルダとファイルは、自分だけが読めます(権限は0700と0600。Windowsではこの指定は効かず、フォルダ側の権限に従います)。
+- **いつ**: ダッシュボードが動いている間だけです。起動すると、残っている記録を取り込みます。そのあとは、画面を開いている間は数秒ごと、閉じている間は約5分ごとに読み、止めるときにもう一度読みます。過去の分を残すには、**消える前に一度ダッシュボードを動かしてください**。一度も取り込まないうちに消えた記録の分は、残りません。
+- **金額**は、Bantoが最初に保存した日の単価表のままです。あとで単価が変わっても、保存した分は変わりません。あとから取り込んだ過去の分は、取り込んだ日の単価になります。
+- **残らないもの**: 作業履歴(担当が何をしたか)は、記録と一緒に消えます。リポジトリを改名しても、数字は引き継がれます。
+- **止めるには**、`--no-save` を付けるか、`BANTO_NO_SAVE=1` を設定します(Claude Codeの設定の `env` に書けば、Claudeが起動するときにも効きます)。止めると、保存先への書き込みも読み込みもしません。
+- **消すには**、ダッシュボードを止めてから、フォルダを削除します(`rm -r ~/.banto`)。記録が残っているうちに動かすと、また保存されます。
 
 ## 制限
 
 - Claude Codeの記録ファイルは**非公式の形式**です。Claude Codeの更新で担当の表示が動かなくなることがあり、**対応や修正は約束しません**。IssueとPull Requestの表示は更新され続けます。
 - 金額はAPIの標準料金(2026-12-26確認)に換算した**目安**です。請求額ではなく、定額プランの料金とも違います。対象はIssueに結び付いたサブエージェントだけで、メインの会話は含みません。単価表にないモデルは「単価不明」になります。
 - 複数のサブエージェントを同時に動かすため、1つの会話で作業するより、**プランの利用枠やAPIの費用をずっと多く使います**。
-- Banto自身はデータを保存しません。起動のたびに、GitHub、git、Claude Codeの記録から画面を組み立てるので、サーバーを止めても何も失われません。ただしClaude Codeは、[古い記録を既定で30日後に削除します](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically)。それより古い作業の履歴、所要時間、金額は表示されなくなります。長く残すには、Claude Codeの設定 `cleanupPeriodDays` を大きくしてください。
+- 画面は、GitHub、git、Claude Codeの記録、[保存した数字](#数字の保存)から組み立てます。Claude Codeは記録を既定で30日後に削除するため、作業履歴はその時点で表示されなくなります。長く残すには、Claude Codeの設定 `cleanupPeriodDays` を大きくしてください。
 - ダッシュボードが読み込むのは、Issueが200件、Pull Requestが50件までです。担当とIssueは、ブランチ名 `issue-番号-名前` で結び付けます。
 - 確認済み: macOSでの導入と削除、Chromium系ブラウザでのダッシュボード表示、CIでのLinux・Windows・macOSの自動テスト。未確認: Safari、Firefox、WindowsやLinuxの実機での画面、スマートフォンの共有メニュー、GitHub Enterprise。
 
@@ -156,7 +168,7 @@ claude plugin uninstall banto@banto
 claude plugin marketplace remove banto
 ```
 
-`~/.claude/plugins/cache/banto` にキャッシュが残ることがあります。このフォルダは削除してかまいません。作業で作ったIssue、Pull Request、ブランチ、worktreeは残ります。削除せずに無効にするだけなら `claude plugin disable banto@banto` です。
+保存した数字は `~/.banto/`(保存先を変えた場合はそのフォルダ)に残ります。不要なら削除してください。`~/.claude/plugins/cache/banto` にキャッシュが残ることがあります。このフォルダは削除してかまいません。作業で作ったIssue、Pull Request、ブランチ、worktreeは残ります。削除せずに無効にするだけなら `claude plugin disable banto@banto` です。
 
 ## ライセンス
 

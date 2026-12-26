@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Local dashboard for Banto progress. It only reads GitHub and the local repositories.
-// Usage: node server.mjs [repository-path...] [--port 4777] [--open]
+// Local dashboard for Banto progress. It only reads GitHub and the local repositories;
+// the one thing it writes is the numbers of each agent (see usage.mjs).
+// Usage: node server.mjs [repository-path...] [--port 4777] [--open] [--save-dir DIR | --no-save]
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -9,6 +10,7 @@ import { createServer, get } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
+import { createUsageStore, REPO_ID } from './usage.mjs';
 
 // The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
 export const PRODUCT = 'Banto';
@@ -31,6 +33,8 @@ const ISSUE_BRANCH = /^issue-(\d+)(?:-|$)/;
 const PROBE_MS = 1000;
 const PORT_TRIES = 50;
 const VIEW_MS = 5 * 60_000; // how long the repository's address and visibility are trusted
+const IMPORT_MS = 5 * 60_000; // how often records are saved while no page is open
+const LAST_SAVE_MS = 5000; // how long stopping may spend reading records once more
 
 // ---------- Judgements (pure functions) ----------
 
@@ -225,10 +229,16 @@ export function costOf({ model, input, output, cacheRead, cacheWrite, cacheWrite
   return (tokens / 1e6) * (us && !NO_US_PRICE.includes(id) ? US_FACTOR : 1) + searches * SEARCH_USD;
 }
 
+const tokensOf = (r) => r.input + r.output + r.cacheRead + r.cacheWrite;
+// Which copy of one response to count when two records have it: the fuller one, then the one priced first.
+const preferred = (a, b) => tokensOf(a) > tokensOf(b) || (tokensOf(a) === tokensOf(b) && (a.checked ?? '') < (b.checked ?? ''));
+
 // Time spent, and tokens and estimated cost per model, for some agents. Each response (id) counts once.
 export function usageOf(agents) {
   const seen = new Map();
-  for (const a of agents) for (const [id, row] of a.usage ?? []) seen.set(id, row);
+  for (const a of agents) {
+    for (const [id, row] of a.usage ?? []) if (!seen.has(id) || preferred(row, seen.get(id))) seen.set(id, row);
+  }
   const spans = agents.flatMap((a) => a.spans ?? []);
   if (!seen.size && !spans.length) return null;
   const models = new Map();
@@ -236,7 +246,8 @@ export function usageOf(agents) {
   for (const response of seen.values()) {
     const { model, input, output, cacheRead, cacheWrite } = response;
     const sum = models.get(model) ?? { model, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 };
-    const cost = costOf(response);
+    // A saved response already has its amount.
+    const cost = response.cost ?? costOf(response);
     // A model with any response of unknown price gets no amount at all, rather than a low one.
     sum.cost = cost === null || sum.cost === null ? null : sum.cost + cost;
     sum.input += input;
@@ -432,7 +443,7 @@ export function kindOfTool(name) {
 
 // What is accumulated for one agent as its record grows.
 export const newRecord = () => ({
-  model: null, activity: null, history: [], usage: new Map(), spans: [], record: [], recordChars: 0, ended: false, handback: false, rows: 0, replies: 0,
+  model: null, activity: null, history: [], open: new Map(), usage: new Map(), spans: [], record: [], recordChars: 0, ended: false, handback: false, rows: 0, replies: 0,
 });
 
 const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
@@ -459,6 +470,13 @@ export function addRow(acc, row) {
   }
 
   if (row.type === 'user') {
+    // A result closes its call: that is when the step finished.
+    for (const block of blocks) {
+      if (block?.type !== 'tool_result') continue;
+      const step = acc.open.get(block.tool_use_id);
+      if (step && Number.isFinite(at)) step.end = Math.max(at, step.at);
+      acc.open.delete(block.tool_use_id);
+    }
     const text = typeof m.content === 'string' ? m.content : blocks.find((b) => b?.type === 'text')?.text;
     // The result after a report, or an interruption mark, ends it. A new instruction resumes it.
     acc.ended = acc.handback || String(text ?? '').startsWith('[Request interrupted');
@@ -476,7 +494,13 @@ export function addRow(acc, row) {
     if (!text) continue;
     acc.activity = text;
     if (call.name === 'SubagentHandback') acc.handback = true;
-    if (Number.isFinite(at)) acc.history.push({ at, text, kind: kindOfTool(call.name) });
+    if (!Number.isFinite(at)) continue;
+    const step = { at, text, kind: kindOfTool(call.name) };
+    acc.history.push(step);
+    if (typeof call.id !== 'string') continue;
+    // Calls that never get a result are dropped, oldest first.
+    acc.open.set(call.id, step);
+    if (acc.open.size > HISTORY_PER_AGENT) acc.open.delete(acc.open.keys().next().value);
   }
   if (acc.history.length > HISTORY_PER_AGENT) acc.history.splice(0, acc.history.length - HISTORY_PER_AGENT);
   const u = m.usage;
@@ -645,23 +669,35 @@ const PR_FIELDS = 'number,title,state,headRefName,headRefOid,isDraft,statusCheck
 // Claude Code keeps its records under CLAUDE_CONFIG_DIR when that is set.
 export const projectsDirOf = (env = process.env) => join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
 
-export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir) }) {
+export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), store = null }) {
   const matched = new Map();
   let ready = false;
-  const github = { issues: [], prs: [], at: null, error: null, name: null, url: null, public: false, remaining: null };
+  const github = { issues: [], prs: [], at: null, error: null, id: null, name: null, url: null, public: false, remaining: null };
   let viewedAt = 0;
   let local = { worktrees: [], agents: [], error: null, records: null };
   let localBranches = [];
+  let prHeads = null; // branch names of pull requests, for saving before a page has asked GitHub
   const parents = new Set();
 
   // A repository counts as private unless GitHub says it is public.
   async function refreshView() {
-    const view = await run('gh', ['repo', 'view', '--json', 'nameWithOwner,url,visibility'], repo).then(JSON.parse).catch(() => null);
+    const view = await run('gh', ['repo', 'view', '--json', 'id,nameWithOwner,url,visibility'], repo).then(JSON.parse).catch(() => null);
     github.public = view?.visibility === 'PUBLIC';
     if (!view?.nameWithOwner) return;
     github.name = view.nameWithOwner;
+    // Unlike the name, the id stays the same when a repository is renamed.
+    github.id = REPO_ID.test(view.id ?? '') ? view.id : null;
     github.url = /^https:\/\//.test(view.url) ? view.url : null;
     viewedAt = Date.now();
+  }
+
+  // The least that saving needs from GitHub: which repository this is, and its pull requests' branches
+  // (an agent's branch may be gone by now). What a page has already fetched is used instead.
+  async function identify() {
+    if (!github.id) await refreshView();
+    if (!github.id || prHeads || github.at !== null) return;
+    prHeads = await run('gh', ['pr', 'list', '--state', 'all', '--limit', '50', '--json', 'headRefName'], repo)
+      .then((s) => JSON.parse(s).map((p) => p.headRefName)).catch(() => null);
   }
 
   async function refreshGithub() {
@@ -699,12 +735,14 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
         if (issueOfBranch(w.branch) && !`${repo}/`.startsWith(`${parent}/`)) parents.add(`${parent.replace(/^\/private\//, '/')}/`);
       }
       const evidence = [repo, slashes(repo).replace(slashes(homedir()), '~'), github.name].filter(Boolean);
-      const branches = [...localBranches, ...all.map((w) => w.branch), ...github.prs.map((p) => p.headRefName)].filter(Boolean);
+      const branches = [...localBranches, ...all.map((w) => w.branch), ...github.prs.map((p) => p.headRefName), ...(prHeads ?? [])].filter(Boolean);
       const context = { worktrees: all, branches: [...new Set(branches)], evidence: [...evidence, ...parents], matched };
-      const agents = await readAgents(context).catch(() => {
+      let agents = await readAgents(context).catch(() => {
         context.records = 'unreadable';
         return [];
       });
+      // Until GitHub has said which repository this is, nothing is saved or shown from saved files.
+      if (store && github.id) agents = store.combine({ repo: github.name, repoId: github.id }, agents);
       local = { worktrees, agents, error: null, records: context.records ?? null };
     } catch (e) {
       local = { ...local, error: errorOf(e) };
@@ -715,12 +753,20 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
 
   const name = () => github.name ?? basename(repo);
 
-  // An agent's history: times and tool call descriptions only.
+  // An agent's history: times and tool call descriptions only. A step without a result is running
+  // while its agent is; otherwise only its start is known.
   function history(n) {
     const all = local.agents.filter((a) => a.issue === n)
-      .flatMap((a) => (a.history ?? []).map(({ at, text, kind }) => ({ at, text, kind, model: a.model })))
-      .sort((a, b) => b.at - a.at);
-    return { total: all.length, entries: all.slice(0, HISTORY_SHOWN) };
+      .flatMap((a) => {
+        const running = !a.ended && Date.now() - a.lastAt < ACTIVE_MS;
+        return (a.history ?? []).map(({ at, end, text, kind }) => ({
+          at, ...(end !== undefined ? { end } : running && { running }), text, kind, model: a.model,
+        }));
+      })
+      // Running steps first, then newest first by when they finished.
+      .sort((a, b) => !!b.running - !!a.running || (b.end ?? b.at) - (a.end ?? a.at));
+    // saved: some of this issue's agents are known only by their numbers.
+    return { total: all.length, entries: all.slice(0, HISTORY_SHOWN), saved: local.agents.some((a) => a.issue === n && a.saved) };
   }
 
   const snapshot = () => ({
@@ -731,12 +777,14 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     githubError: github.error,
     localError: local.error,
     records: local.records,
+    saving: !!store,
+    saveFailed: !!store?.failed(),
     ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents }),
   });
 
   const githubDelay = () => (github.remaining !== null && github.remaining < 500 ? 120_000 : 15_000);
 
-  return { refreshGithub, refreshLocal, snapshot, history, name, githubDelay, githubAt: () => github.at };
+  return { refreshGithub, refreshLocal, snapshot, history, name, githubDelay, githubAt: () => github.at, identify };
 }
 
 // ---------- Serving ----------
@@ -772,15 +820,20 @@ function contentSecurityPolicy(html) {
   return `default-src 'none'; script-src ${hash('script')}; style-src ${hash('style')}; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
+// Which folder a server saves to, without telling the folder.
+const storeKey = (saveDir) => (saveDir ? createHash('sha256').update(resolve(saveDir)).digest('hex').slice(0, 16) : '');
+
 // repos are only those given at startup; the page can choose them by number only.
-// ids and version let a later start recognize this server (see findRunning).
-export function createDashboard({ repo, repos = [repo], ids = repos, version = '', ...options }) {
+// ids, version and saveDir let a later start recognize this server (see findRunning).
+// Nothing is saved unless saveDir is given.
+export function createDashboard({ repo, repos = [repo], ids = repos, version = '', saveDir = null, importMs = IMPORT_MS, ...options }) {
+  const store = saveDir ? createUsageStore(saveDir, { priceOf: costOf, checked: PRICES_CHECKED }) : null;
   const readAgents = createAgentReader(options.projectsDir ?? projectsDirOf());
   const clients = new Set();
   const send = (res, event, data) => res.write(`event: ${event}\ndata: ${data}\n\n`);
 
   const targets = repos.map((path, id) => {
-    const collector = createCollector({ ...options, repo: path, readAgents });
+    const collector = createCollector({ ...options, repo: path, readAgents, store });
     const viewers = new Set();
     let last = null;
     const list = () => targets.map((t) => t.collector.name());
@@ -816,7 +869,12 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
         }
       });
     }
-    return { collector, watch };
+    // Records are deleted after a while, so they are saved even when nobody is looking.
+    async function collect() {
+      await collector.identify();
+      await collector.refreshLocal();
+    }
+    return { collector, watch, collect, wanted };
   });
 
   const server = createServer(async (req, res) => {
@@ -836,7 +894,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
         .replaceAll('{{product}}', PRODUCT).replaceAll('{{productUrl}}', PRODUCT_URL);
       return reply(200, 'text/html', html, { 'Content-Security-Policy': contentSecurityPolicy(html) });
     }
-    if (path === '/whoami') return reply(200, 'application/json', JSON.stringify({ app: PRODUCT, version, repos: ids }));
+    if (path === '/whoami') return reply(200, 'application/json', JSON.stringify({ app: PRODUCT, version, repos: ids, store: storeKey(saveDir) }));
     if (path !== '/events' && path !== '/history') return reply(404, 'text/plain', 'not found');
     const params = new URLSearchParams(query);
     const id = params.get('repo') ?? '0';
@@ -849,7 +907,33 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     target.watch(res);
   });
 
-  return { server, clients };
+  const collect = async (list) => {
+    for (const target of list) await target.collect().catch(() => {});
+  };
+  // Once more before stopping: read what is new, then write everything still waiting.
+  async function finish() {
+    if (!store) return;
+    await Promise.race([collect(targets), new Promise((ok) => setTimeout(ok, LAST_SAVE_MS).unref())]);
+    store.flush();
+  }
+
+  if (store) {
+    let timer = null;
+    let closed = false;
+    // An open page reads the records itself.
+    const save = async () => {
+      await collect(targets.filter((target) => !target.wanted()));
+      if (!closed) timer = setTimeout(save, importMs).unref();
+    };
+    server.once('listening', save);
+    server.once('close', () => {
+      closed = true;
+      clearTimeout(timer);
+      store.flush();
+    });
+  }
+
+  return { server, clients, finish };
 }
 
 export function listen(server, port) {
@@ -873,6 +957,8 @@ const MESSAGES = {
     started: (url) => `${PRODUCT} dashboard: ${url}`,
     repos: 'Repositories: ',
     stop: 'Press Ctrl+C to stop',
+    saving: (dir) => `Time, tokens and amounts are saved in: ${dir}`,
+    notSaving: 'Saving is off: nothing is written',
     running: (url) => `${PRODUCT} dashboard is already running: ${url}`,
     older: (url) => `An older version of the dashboard is still running at ${url}. Stop that process.`,
     port: '--port must be a number from 0 to 65535',
@@ -886,6 +972,8 @@ const MESSAGES = {
     started: (url) => `${PRODUCT} ダッシュボード: ${url}`,
     repos: '対象: ',
     stop: '終了は Ctrl+C',
+    saving: (dir) => `所要時間・トークン・金額の保存先: ${dir}`,
+    notSaving: '保存はオフです(何も書き込みません)',
     running: (url) => `${PRODUCT} ダッシュボードは起動済みです: ${url}`,
     older: (url) => `古い版のダッシュボードが ${url} で動いています。そのプロセスを終了してください。`,
     port: '--port は 0 から 65535 の数で指定してください',
@@ -902,6 +990,13 @@ export { MESSAGES };
 export function terminalLanguage(env = process.env, platform = process.platform, system = () => Intl.DateTimeFormat().resolvedOptions().locale) {
   const locale = env.LC_ALL || env.LC_MESSAGES || env.LANG || (platform === 'win32' ? system() : '');
   return /^ja(?![a-z])/i.test(locale) ? 'ja' : 'en';
+}
+
+// Where the numbers are saved, or null when saving is off. Arguments come before the environment.
+export function saveDirOf(values = {}, env = process.env) {
+  if (values['no-save'] || (!values['save-dir'] && env.BANTO_NO_SAVE)) return null;
+  const dir = values['save-dir'] || env.BANTO_SAVE_DIR || join(homedir(), '.banto', 'usage');
+  return resolve(dir.replace(/^~(?=$|[\\/])/, homedir()));
 }
 
 export const openCommand = (platform, url) => {
@@ -938,7 +1033,7 @@ const probe = (port) => new Promise((ok) => {
 
 // Looks where listen() could have put a dashboard for a server that already shows all these repositories.
 // Returns { url } for the same version, { older } for another version, or {}.
-export async function findRunning(port, ids, version) {
+export async function findRunning(port, ids, version, saveDir = null) {
   if (!port) return {};
   const ports = Array.from({ length: PORT_TRIES + 1 }, (_, i) => port + i).filter((p) => p <= 65535);
   const found = (await Promise.all(ports.map(probe))).filter((s) => s && ids.every((id) => s.repos.includes(id)));
@@ -946,14 +1041,16 @@ export async function findRunning(port, ids, version) {
     const at = s.repos.indexOf(ids[0]);
     return `http://127.0.0.1:${s.port}/${at ? `?repo=${at}` : ''}`;
   };
-  const same = found.find((s) => s.version === version);
+  // A server of this version that saves elsewhere (or not at all) is neither reused nor called older.
+  const same = found.find((s) => s.version === version && s.store === storeKey(saveDir));
   if (same) return { url: link(same) };
-  return found.length ? { older: link(found[0]) } : {};
+  const older = found.find((s) => s.version !== version);
+  return older ? { older: link(older) } : {};
 }
 
 // Identifies the code on disk, so that an updated plugin does not defer to the old server.
 export const codeVersion = () => createHash('sha256')
-  .update(['server.mjs', 'index.html'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
+  .update(['server.mjs', 'usage.mjs', 'index.html'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
   .digest('hex').slice(0, 16);
 
 // Terminal columns of a label; CJK characters take two.
@@ -965,7 +1062,10 @@ async function main(msg) {
   try {
     ({ values, positionals } = util.parseArgs({
       allowPositionals: true,
-      options: { port: { type: 'string', default: '4777' }, open: { type: 'boolean', default: false } },
+      options: {
+        port: { type: 'string', default: '4777' }, open: { type: 'boolean', default: false },
+        'save-dir': { type: 'string' }, 'no-save': { type: 'boolean', default: false },
+      },
     }));
   } catch (e) {
     throw new Error(msg.usage(e.message));
@@ -988,15 +1088,22 @@ async function main(msg) {
     if (values.open) execFile(...openCommand(process.platform, url), () => {});
   };
   const version = codeVersion();
-  const running = await findRunning(port, ids, version);
+  const saveDir = saveDirOf(values);
+  const running = await findRunning(port, ids, version, saveDir);
   if (running.url) {
     console.log(msg.running(running.url));
     return open(running.url);
   }
-  const actual = await listen(createDashboard({ repos, ids, version }).server, port)
+  const dashboard = createDashboard({ repos, ids, version, saveDir });
+  const actual = await listen(dashboard.server, port)
     .catch((e) => { throw new Error(msg.failed(e.message)); });
+  // Write what is still waiting before stopping.
+  for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]]) {
+    // A second signal ends it at once; writes are atomic, so nothing is left half done.
+    process.once(signal, () => dashboard.finish().finally(() => process.exit(128 + number)));
+  }
   const url = `http://127.0.0.1:${actual}/`;
-  console.log(`${msg.started(url)}\n${msg.repos}${repos.join(`\n${' '.repeat(columns(msg.repos))}`)}\n${msg.stop}`);
+  console.log(`${msg.started(url)}\n${msg.repos}${repos.join(`\n${' '.repeat(columns(msg.repos))}`)}\n${saveDir ? msg.saving(saveDir) : msg.notSaving}\n${msg.stop}`);
   if (running.older) console.log(msg.older(running.older));
   open(url);
 }

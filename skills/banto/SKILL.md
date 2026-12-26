@@ -74,6 +74,7 @@ node "${CLAUDE_SKILL_DIR}/dashboard/server.mjs" /path/to/repository
 - It listens on `127.0.0.1`, port 4777 by default (`--port N` to change it). If the port is taken, it uses the next free one, so **take the URL from its output** instead of assuming the port.
 - To show several repositories on one screen, list their paths; the page switches between them.
 - If a dashboard of the same version already shows these repositories, the command prints its URL and exits. Give the user that URL. No need to check beforehand.
+- While it runs, it saves each agent's time, tokens and amounts under `~/.banto/usage/`, because Claude Code deletes its records after a while. `--no-save` turns that off and `--save-dir` moves it; use them if the user asks.
 - The server does not reload its own code. After the plugin is updated, start it again; if the output says an older version is still running, stop that process if you started it, and otherwise tell the user.
 - When you resume a conversation, check that the dashboard is still running and restart it if it has stopped.
 - Include the URL whenever you report progress.

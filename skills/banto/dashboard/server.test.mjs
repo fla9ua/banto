@@ -219,6 +219,38 @@ test('history entries carry a kind decided by the tool name', () => {
   assert.equal(acc.history[0].kind, 'edit');
 });
 
+test('a history step ends when its result arrives, and says so while it is still running', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'dash-steps-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, 'p', 's', 'subagents');
+  await mkdir(dir, { recursive: true });
+  const path = join(dir, 'agent-1.jsonl');
+  const call = (id) => reply(`m-${id}`, id, undefined, [{ type: 'tool_use', id: `t${id}`, name: 'Bash', input: { description: `step ${id}` } }]);
+  const result = (id, minute) => row('user', minute, { content: [{ type: 'tool_result', tool_use_id: `t${id}`, content: 'ok' }] });
+  // Step 1 finishes after step 2; step 3 has no result yet.
+  await writeFile(path, [row('user', 0, { content: 'issue-4-map in me/fake' }), call(1), call(2), result(2, 3)].map(line).join(''));
+  const run = async (cmd, args) => {
+    const a = args.join(' ');
+    if (cmd === 'git') return a.startsWith('worktree') ? 'worktree /nowhere\nbranch refs/heads/main\n' : 'issue-4-map\nmain\n';
+    if (a.startsWith('issue list')) return JSON.stringify([issue(4)]);
+    if (a.startsWith('pr list')) return '[]';
+    return a.startsWith('api') ? '4000' : view('me/fake');
+  };
+  const collector = createCollector({ repo: '/nowhere', run, projectsDir: root });
+  await collector.refreshGithub();
+  const steps = async () => {
+    await collector.refreshLocal();
+    return collector.history(4).entries.map((e) => [e.text, e.end && new Date(e.end).getUTCMinutes(), !!e.running]);
+  };
+  assert.deepEqual(await steps(), [['step 1', undefined, true], ['step 2', 3, false]].toSorted((a, b) => b[2] - a[2]));
+  // The result arrives in a later read than its call.
+  await appendFile(path, [result(1, 4), call(5)].map(line).join(''));
+  assert.deepEqual(await steps(), [['step 5', undefined, true], ['step 1', 4, false], ['step 2', 3, false]]);
+  // Once the agent has ended, an unfinished step shows its start only, in its place by time.
+  await appendFile(path, line(reply('m-end', 6, undefined, [], { stop_reason: 'end_turn' })));
+  assert.deepEqual(await steps(), [['step 5', undefined, false], ['step 1', 4, false], ['step 2', 3, false]]);
+});
+
 test('recent activity joins an issue closing with the merge of its pull request', () => {
   const closed = (number, closedAt) => issue(number, { state: 'CLOSED', stateReason: 'COMPLETED', closedAt });
   const merged = (number, headRefName, mergedAt) => ({ number, title: 'pr', state: 'MERGED', headRefName, mergedAt, url: 'u' });
@@ -464,7 +496,8 @@ test('starting the server serves the page, and a second start reuses it', { time
   const free = createDashboard({ repos: ['/x'] }).server;
   const port = await listen(free, 0);
   await new Promise((ok) => free.close(ok));
-  const env = { ...process.env, LANG: 'C', LC_ALL: '', LC_MESSAGES: '' };
+  // Never the real ~/.banto.
+  const env = { ...process.env, LANG: 'C', LC_ALL: '', LC_MESSAGES: '', BANTO_SAVE_DIR: join(repo, 'saved'), BANTO_NO_SAVE: '' };
   const child = spawn(process.execPath, [SERVER, repo, '--port', String(port)], { env });
   t.after(async () => {
     const exited = new Promise((ok) => child.once('exit', ok));
