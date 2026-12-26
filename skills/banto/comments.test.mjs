@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { decisionsOf, formatComment, parseComment, pendingOf, report, watch } from './comments.mjs';
+import { decisionsOf, formatComment, markBefore, parseComment, pendingOf, report, watch } from './comments.mjs';
 
 const START = Date.parse('2026-01-02T00:00:00Z');
 const at = (minutes) => `${new Date(START + minutes * 60_000).toISOString().slice(0, 19)}Z`;
@@ -38,6 +38,10 @@ test('writing a comment always marks it, and refuses what should not be posted',
   assert.equal(formatComment('question', ' Which?\n1. a ', {}), '<!-- banto:question -->\n> [!NOTE]\n> **Banto: question** (written by Claude)\n> Answer with a new comment here. A number is enough.\n\nWhich?\n1. a\n');
   assert.match(formatComment('decision', 'x', { lang: 'ja-JP', re: ['12', '13'] }), /^<!-- banto:decision re=12,13 -->\n> \[!NOTE\]\n> \*\*Banto: 方針\*\*/);
   assert.match(formatComment('decision', 'x', { re: ['screen'] }), /re=screen/);
+  for (const text of ['Update to react@19.0.0 and @types/node@22.1.0', 'pkg@1.0.0-beta.rc', 'name@v2.3.4', 'uses actions/checkout@v7']) {
+    assert.ok(formatComment('note', text).includes(text), text);
+  }
+  assert.throws(() => formatComment('note', 'ask someone@mail.example.co.jp'));
   for (const [kind, body, options] of [
     ['other', 'x'], ['note', '  '], ['decision', 'x'], ['decision', 'x', { re: ['abc'] }], ['note', 'x', { re: ['1'] }],
     ['note', '<!-- banto:note -->\nx'], ['note', 'mail someone@example.com'], ['note', 'see /Users/someone/app'], ['note', 'see C:\\Users\\someone'],
@@ -46,7 +50,8 @@ test('writing a comment always marks it, and refuses what should not be posted',
 
 test('an owner comment waits until a later decision names it', () => {
   const list = [
-    raw(1, 4, 'me', 'before Banto ever wrote here', -60),
+    raw(1, 4, 'me', 'before Banto wrote in this thread', -55),
+    banto(9, 6, 'note', -90),
     banto(2, 4, 'question', -50),
     raw(3, 4, 'me', 'answer', -40),
     raw(4, 4, 'friend', 'me too', -30),
@@ -57,9 +62,9 @@ test('an owner comment waits until a later decision names it', () => {
   // A note is not a reply.
   assert.deepEqual(ids(pendingOf(parse([...list, banto(6, 4, 'note', -20)]), cutoff).owner), [3]);
   const replied = [...list, banto(7, 4, 'decision', -10, ['3'])];
-  assert.deepEqual(pendingOf(parse(replied), cutoff), { owner: [], others: [] });
+  assert.deepEqual(pendingOf(parse(replied), cutoff), { owner: [], others: [], older: 0 });
   // Edited after the reply: it waits again.
-  replied[2] = raw(3, 4, 'me', 'changed my mind', -40, -5);
+  replied[3] = raw(3, 4, 'me', 'changed my mind', -40, -5);
   assert.deepEqual(ids(pendingOf(parse(replied), cutoff).owner), [3]);
   // On an open thread it counts whether Banto ever wrote there or not.
   assert.deepEqual(ids(pendingOf(parse(replied), cutoff, new Set([4, 7])).owner), [1, 3, 5]);
@@ -85,7 +90,8 @@ test('questions, answers and replies become records', () => {
   assert.deepEqual(of([banto(6, 4, 'note', 0), raw(7, 8, 'me', 'hello', 0)]), []);
   // Nobody asked: it shows while its thread is open, and stays once replied to.
   const unasked = raw(7, 8, 'me', 'hello', 0);
-  assert.deepEqual(decisionsOf(parse([unasked]), new Set([8])).map((r) => [r.state, r.question, ids(r.answers)]), [['answered', null, [7]]]);
+  const inUse = banto(10, 6, 'note', -90);
+  assert.deepEqual(decisionsOf(parse([inUse, unasked]), new Set([8])).map((r) => [r.state, r.question, ids(r.answers)]), [['answered', null, [7]]]);
   assert.deepEqual(of([unasked, banto(9, 8, 'decision', 1, ['7'])]), [[8, 'replied', null, [7], 9]]);
 });
 
@@ -93,8 +99,16 @@ test('questions, answers and replies become records', () => {
 function world(steps = {}, comments = []) {
   const w = { time: START, naps: [], asked: [], down: new Set(), quota: '4000', log: [], open: [] };
   let round = 0;
+  w.gone = new Set();
   w.run = async (args) => {
     if (args[1] === 'user') return 'me\n';
+    // All comments, oldest first, as the search for the first mark asks.
+    if (args[1].includes('sort=created')) return JSON.stringify([...comments].sort((a, b) => a.created_at.localeCompare(b.created_at)));
+    const one = /issues\/comments\/(\d+)$/.exec(args[1]);
+    if (one) {
+      if (w.gone.has(Number(one[1]))) throw new Error('gh: Not Found (HTTP 404)');
+      return one[1];
+    }
     if (args[1] === 'rate_limit') return w.quota;
     if (args[1].includes('state=open')) return JSON.stringify([w.open.map((number) => ({ number }))]);
     w.asked.push(args[1]);
@@ -141,10 +155,66 @@ test('watching: an answer left before the start comes first, once, and again whe
 });
 
 test('watching: a comment nobody asked for, left on an open issue before the start, is reported', async () => {
-  const w = world({}, [raw(1, 8, 'me', 'the button is broken', -600), raw(2, 9, 'me', 'thanks', -600)]);
+  const w = world({}, [banto(3, 6, 'note', -900), raw(1, 8, 'me', 'the button is broken', -600), raw(2, 9, 'me', 'thanks', -600)]);
   w.open = [8];
   const result = await watch(w.options);
   assert.deepEqual([result.reason, ids(result.owner)], ['comments', [1]]);
+});
+
+test('before Banto was in use: chatter and unmarked notes of Claude are counted, not passed on', async () => {
+  const chatter = Array.from({ length: 5 }, (_, i) => raw(10 + i, 8, 'me', 'we should ship on Friday', -600 + i));
+  const unmarked = raw(20, 4, 'me', 'Before release: rewrite the history (written by Claude, no mark)', -500);
+  const fresh = world({}, [...chatter, unmarked]);
+  fresh.open = [4, 8];
+  const nothing = await watch({ ...fresh.options, once: true });
+  assert.deepEqual([nothing.owner, nothing.older], [[], 6]);
+  assert.match(report({ ...nothing, reason: 'checked' }), /before Banto was in use here: 6/);
+  assert.ok(!report({ ...nothing, reason: 'checked' }).includes('rewrite the history'));
+  assert.deepEqual(decisionsOf(parse([...chatter, unmarked]), new Set([4, 8])), []);
+
+  // With no mark yet, only what is written after the watch began counts.
+  const first = world({ 1: (c) => c.push(raw(30, 8, 'me', 'new', 1)) }, [...chatter]);
+  first.open = [8];
+  assert.deepEqual(ids((await watch(first.options)).owner), [30]);
+
+  // From the first mark on, comments nobody asked for count; earlier ones only when a decision names them.
+  const list = [...chatter, unmarked, banto(40, 6, 'question', -100), raw(41, 8, 'me', 'unasked', -50), banto(42, 8, 'decision', -20, ['10'])];
+  const used = world({}, list);
+  used.open = [4, 8];
+  const after = await watch(used.options);
+  assert.deepEqual([ids(after.owner), after.older], [[41], 5]);
+  const records = decisionsOf(parse(list), new Set([4, 8]));
+  assert.deepEqual(records.flatMap((r) => ids(r.answers)).sort(), [10, 41]);
+});
+
+test('the first mark is found even when it is older than what is looked at', async () => {
+  const day = 1440;
+  const all = [raw(1, 8, 'me', 'old talk', -300 * day), banto(2, 6, 'note', -200 * day), raw(3, 8, 'me', 'recent', -day)];
+  const who = { owner: 'me', self: 'me' };
+  const pages = [];
+  const run = async (args) => {
+    pages.push(args[1]);
+    const page = Number(/&page=(\d+)/.exec(args[1])[1]);
+    const filler = Array.from({ length: 100 }, (_, i) => raw(100 + i, 9, 'friend', 'x', -400 * day));
+    return JSON.stringify(page === 1 ? filler : all);
+  };
+  assert.equal(await markBefore(run, { before: at(-90 * day), who }), at(-200 * day));
+  assert.equal(pages.length, 2);
+  assert.equal(await markBefore(run, { before: at(-250 * day), who }), null);
+
+  // The recent comment is newer than that mark, though no mark is among the recent comments.
+  const w = world({}, all);
+  w.open = [8];
+  const fetch = w.run;
+  w.options.run = async (args) => (args[1].includes('since=') ? JSON.stringify([[all[2]]]) : fetch(args));
+  assert.deepEqual(ids((await watch(w.options)).owner), [3]);
+});
+
+test('a comment deleted before it could be reported is left out', async () => {
+  const w = world({ 1: (c) => c.push(raw(3, 4, 'me', 'the real answer', 2)) }, [banto(1, 4, 'question', -60), raw(2, 4, 'me', 'deleted since', -30)]);
+  w.gone.add(2);
+  const result = await watch(w.options);
+  assert.deepEqual([ids(result.owner), result.seen.length, w.naps.length], [[3], 1, 1]);
 });
 
 test('watching: a lost connection is waited out, with longer and longer pauses', async () => {

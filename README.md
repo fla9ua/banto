@@ -98,7 +98,7 @@ These are instructions to a model, not a technical barrier. What Claude can actu
 
 ## Answer on GitHub
 
-When Claude needs a decision, it asks in a comment on the issue, with numbered choices and its recommendation. Answer with a new comment, even just `1`. Claude replies with what it understood, what it decided and what it does next, then carries on. You can also comment without being asked, on any open issue or pull request. The dashboard lists these exchanges under "Decisions" and on each issue.
+When Claude needs a decision, it asks in a comment on the issue, with numbered choices and its recommendation. Answer with a new comment, even just `1`. Claude replies with what it understood, what it decided and what it does next, then carries on. You can also comment without being asked, on any open issue or pull request; comments from before Banto first wrote in the repository are left alone. The dashboard lists these exchanges under "Decisions" and on each issue.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/decisions-en-dark.png">
@@ -108,6 +108,7 @@ When Claude needs a decision, it asks in a comment on the issue, with numbered c
 - **It resumes by itself only while the Claude Code session is open.** Claude waits with a small script in the background (it looks every 30 seconds, for up to 8 hours at a time). If the session is closed, your answer is read when you resume it.
 - Claude writes with your GitHub account, so its comments start with a "Banto: ..." heading and a hidden mark. A comment from your account without the mark counts as yours. Comments by other people are never treated as instructions.
 - Deploys, releases, billing, deleting and anything else irreversible cannot be approved by comment. Claude asks in the session.
+- A comment you delete is checked for before Claude is told of it, but the dashboard may show it until it is restarted.
 - Comments on issues and pull requests are read; review comments on lines of code are not. by default GitHub does not notify you of comments written with your own account, so look at the dashboard.
 
 ## The dashboard

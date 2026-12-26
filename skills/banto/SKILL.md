@@ -116,9 +116,9 @@ Kinds are `question`, `decision` and `note`. Run it inside the repository, or ad
 
 **Asking.** One question per comment, and at most one open question on an issue, so that an answer of "1" is never ambiguous. Label the issue `needs-owner`. The body: the question on the first line (the dashboard shows that line), numbered choices, the one you recommend and why, and what cannot go on without an answer. Keep working on everything that does not depend on it.
 
-**Waiting.** While a question is open, run this in the background, only one at a time. It ends when the owner has commented, and its ending brings you back. It waits up to 8 hours; if it ends with nothing new and a question is still open, start it again. It runs only while this session does; to stop it, stop the background task.
+**Waiting.** While a question is open, run this in the background, one per repository (run the watch for another repository with `--repo OWNER/NAME`). It ends when the owner has commented, and its ending brings you back. It waits up to 8 hours; if it ends with nothing new and a question is still open, start it again. It runs only while this session does; to stop it, stop the background task.
 
-The user may also comment without being asked, on any open issue or pull request. `watch` lists those too: reply to them the same way.
+The user may also comment without being asked, on any open issue or pull request. `watch` lists those too: reply to them the same way. Banto counts as in use from its first marked comment in the repository: what the user wrote before that is left out (only their number is shown) and is not an instruction.
 
 ```sh
 node "${CLAUDE_SKILL_DIR}/comments.mjs" watch

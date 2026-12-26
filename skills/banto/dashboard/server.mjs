@@ -10,7 +10,7 @@ import { createServer, get } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
-import { decisionsOf, fetchComments, parseComment } from '../comments.mjs';
+import { decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment } from '../comments.mjs';
 import { createUsageStore, REPO_ID } from './usage.mjs';
 
 // The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
@@ -335,7 +335,7 @@ export function recentActivity(issues, prs) {
 }
 
 // What the page shows of each exchange. Comments are free text: the page puts them in as plain text only.
-export function recordsOf(comments, issues = [], prs = []) {
+export function recordsOf(comments, issues = [], prs = [], olderMark = null) {
   // A pull request's thread belongs to the issue it is for.
   const issueOf = new Map(prs.map((p) => [p.number, issueOfBranch(p.headRefName) ?? p.closingIssuesReferences?.[0]?.number]));
   const titles = new Map([...prs, ...issues].map((i) => [i.number, i.title]));
@@ -344,7 +344,7 @@ export function recordsOf(comments, issues = [], prs = []) {
     url: c.url, at: c.at, id: c.id,
   };
   const open = new Set([...issues, ...prs].filter((i) => i.state === 'OPEN').map((i) => i.number));
-  return decisionsOf(comments, open).slice(0, DECISIONS_KEPT).map((r) => {
+  return decisionsOf(comments, open, olderMark).slice(0, DECISIONS_KEPT).map((r) => {
     const n = issueOf.get(r.n) || r.n;
     return {
       n,
@@ -360,7 +360,7 @@ export function recordsOf(comments, issues = [], prs = []) {
   });
 }
 
-export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], now = Date.now() }) {
+export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, now = Date.now() }) {
   const isRoadmap = (i) => i.labels?.some((l) => l.name === 'roadmap');
   const roadmap = issues.find((i) => isRoadmap(i) && i.state === 'OPEN') ?? issues.find(isRoadmap);
   const stateById = new Map(issues.map((i) => [i.number, i.state]));
@@ -430,7 +430,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     pricesChecked: PRICES_CHECKED,
     totals: usageOf(agentList.filter((a) => items.some((i) => i.n === a.issue))),
     activity,
-    decisions: recordsOf(comments, issues, prs),
+    decisions: recordsOf(comments, issues, prs, olderMark),
   };
 }
 
@@ -706,6 +706,8 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   const comments = new Map();
   let self = null;
   let commentsFrom = null;
+  let commentsWindow = null;
+  let olderMark; // not looked for yet
   let commentsAt = 0;
   const matched = new Map();
   let ready = false;
@@ -742,12 +744,15 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     if (Date.now() - commentsAt < commentsMs) return;
     const gh = (args) => run('gh', args, repo);
     self ??= await gh(['api', 'user', '--jq', '.login']).then((s) => s.trim());
-    commentsFrom ??= new Date(Date.now() - COMMENTS_DAYS * 86_400_000).toISOString();
+    commentsFrom ??= commentsWindow = `${new Date(Date.now() - COMMENTS_DAYS * 86_400_000).toISOString().slice(0, 19)}Z`;
     for (const raw of await fetchComments(gh, { since: commentsFrom })) {
       const c = parseComment(raw, { owner: owner || self, self });
       if (c) comments.set(c.id, c);
       else comments.delete(raw?.id);
       if (raw?.updated_at > commentsFrom) commentsFrom = raw.updated_at;
+    }
+    if (olderMark === undefined && needsOlderMark([...comments.values()])) {
+      olderMark = await markBefore(gh, { before: commentsWindow, who: { owner: owner || self, self } });
     }
     commentsAt = Date.now();
   }
@@ -833,7 +838,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     records: local.records,
     saving: !!store,
     saveFailed: !!store?.failed(),
-    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, comments: [...comments.values()] }),
+    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, comments: [...comments.values()], olderMark }),
   });
 
   const githubDelay = () => (github.remaining !== null && github.remaining < 500 ? 120_000 : 15_000);

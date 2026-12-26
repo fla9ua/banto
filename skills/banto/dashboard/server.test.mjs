@@ -753,6 +753,7 @@ test('records on the page come from the comments, asked for by what changed and 
   const run = async (cmd, args) => {
     const a = args.join(' ');
     if (a.startsWith('api user')) return 'me\n';
+    if (a.includes('sort=created')) return JSON.stringify(answers);
     if (a.includes('issues/comments')) {
       asked.push(/since=([^&]+)/.exec(a)[1]);
       return JSON.stringify([answers]);
