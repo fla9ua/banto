@@ -803,3 +803,25 @@ test('the page shows times of day, not how long ago', async () => {
 test('the page puts comment text in as text only', async () => {
   assert.doesNotMatch(await source('./index.html'), /innerHTML|outerHTML|insertAdjacentHTML/);
 });
+
+test('signed out, what was shown stays, and signing in brings it back', async () => {
+  let signedIn = true;
+  const run = async (cmd, args) => {
+    // Signed out, rate_limit still answers, with no quota for GraphQL.
+    if (args[1] === 'rate_limit') return signedIn ? '5000' : '0';
+    if (!signedIn) throw Object.assign(new Error('gh: Requires authentication (HTTP 401)'), { kind: 'gh-auth' });
+    if (args[0] === 'issue') return JSON.stringify([{ number: 1, title: 'one', state: 'OPEN', labels: [], blockedBy: { nodes: [] }, body: '' }]);
+    if (args[0] === 'repo') return JSON.stringify({ nameWithOwner: 'o/n', url: 'https://github.com/o/n' });
+    return args.includes('.login') ? 'me' : '[]';
+  };
+  const collector = createCollector({ repo: '/nowhere', run, readAgents: async () => [] });
+  await collector.refreshGithub();
+  signedIn = false;
+  await collector.refreshGithub();
+  assert.equal(collector.snapshot().githubError.kind, 'gh-auth');
+  assert.equal(collector.snapshot().issues.length, 1);
+  assert.equal(collector.githubDelay(), 15_000);
+  signedIn = true;
+  await collector.refreshGithub();
+  assert.equal(collector.snapshot().githubError, null);
+});

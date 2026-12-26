@@ -4,9 +4,9 @@
 //   node comments.mjs post decision NUMBER --re ID[,ID]|screen --decided TEXT --received TEXT --next TEXT [--lang ja]
 //   node comments.mjs watch [--once] [--owner LOGIN] [--repo OWNER/NAME] [--since TIME] [--seen KEYS] [--interval SEC] [--max-minutes N]
 // Claude writes with the owner's account, so only the mark on the first line tells the two apart.
-import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import util from 'node:util';
+import { runGh, SIGNED_OUT } from './gh.mjs';
 
 // Anchored at the start, so that a quoted mark does not count.
 const MARK = /^\uFEFF?\s*<!--\s*banto:([a-z]+)(?:\s+re=([\w,]+))?\s*-->/;
@@ -201,19 +201,7 @@ export function formatComment(kind, body, { lang = 'en', re = [] } = {}) {
 
 // ---------- GitHub ----------
 
-export const ghRun = (args, { cwd, input } = {}) => new Promise((ok, fail) => {
-  const child = execFile('gh', args, {
-    cwd, timeout: 60_000, maxBuffer: 32 * 1024 * 1024,
-    env: { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' },
-  }, (err, stdout, stderr) => {
-    if (!err) return ok(stdout);
-    const error = new Error((stderr || err.message).split('\n')[0].slice(0, 200));
-    // These do not mend by waiting.
-    error.fatal = err.code === 'ENOENT' || /gh auth login|HTTP 40[14]|not a git repository|no git remotes/i.test(stderr);
-    fail(error);
-  });
-  child.stdin?.end(input ?? '');
-});
+export const ghRun = (args, { cwd, input } = {}) => runGh(args, { cwd, input, timeoutMs: 60_000 });
 
 // {owner}/{repo} is filled in by gh from the folder it runs in.
 const base = (repo) => `repos/${repo ?? '{owner}/{repo}'}`;
@@ -312,8 +300,17 @@ export async function watch({
       };
       if (news.length || once) return { ...result, reason: news.length ? 'comments' : 'checked' };
       const left = Number(await run(['api', 'rate_limit', '--jq', '.resources.core.remaining']).catch(() => NaN));
-      if (left < LOW_QUOTA) wait = BACKOFF_MAX_MS;
-    } catch (e) {
+      if (left < LOW_QUOTA) {
+        // Signed out, a public repository can still be read, with a small quota. This fails then.
+        await loginOf(run);
+        wait = BACKOFF_MAX_MS;
+      }
+    } catch (thrown) {
+      let e = thrown;
+      // Signed out, a private repository looks as if it were not there.
+      if (/HTTP 404/.test(e.message)) e = await loginOf(run).then(() => thrown, (x) => (SIGNED_OUT.includes(x.kind) ? x : thrown));
+      // Ends the watch with its own reason, so that it cannot be read as "no new comment".
+      if (SIGNED_OUT.includes(e.kind)) return { owner: [], others: [], older: 0, since: cutoff, seen, reason: 'signin', kind: e.kind };
       if (e.fatal || once) throw e;
       if (!failures++) log(`Could not reach GitHub, trying again: ${e.message}`);
       wait = Math.min(BACKOFF_MAX_MS, intervalMs * 2 ** Math.min(failures, 10));
@@ -327,6 +324,12 @@ export async function watch({
 
 // The report is JSON, so that no comment can pass itself off as part of the instructions around it.
 export function report(result) {
+  if (result.reason === 'signin') {
+    const cause = result.kind === 'gh-store'
+      ? 'GitHub CLI could not save its renewed sign-in (a sandbox may be blocking the write; run this outside it, or sign in again with `gh auth login`).'
+      : 'GitHub CLI is not signed in. The user has to run `gh auth login`.';
+    return `Banto: comments could not be checked. ${cause}\nThis does not mean there is no new comment. Tell the user, and start the watch again after they have signed in.`;
+  }
   const item = (c) => ({
     id: c.id,
     number: c.n,
@@ -372,7 +375,12 @@ async function main(argv) {
       : values['body-file'] ? await readFile(values['body-file'], 'utf8')
         : Buffer.concat(await process.stdin.toArray()).toString('utf8');
     const body = formatComment(kind, text, { lang: values.lang, re: values.re?.split(',') });
-    const made = JSON.parse(await ghRun(['api', `${base(values.repo)}/issues/${number}/comments`, '--input', '-'], { input: JSON.stringify({ body }) }));
+    const made = JSON.parse(await ghRun(['api', `${base(values.repo)}/issues/${number}/comments`, '--input', '-'], { input: JSON.stringify({ body }) })
+      .catch((e) => {
+        if (e.kind === 'gh-timeout') e.message += '. The comment may still be posted: look before posting it again';
+        else if (SIGNED_OUT.includes(e.kind)) e.message = `Not posted: GitHub CLI is not signed in (${e.message}). The user has to run gh auth login`;
+        throw e;
+      }));
     console.log(`${made.html_url} (id ${made.id})`);
     return;
   }
@@ -394,7 +402,9 @@ async function main(argv) {
   console.log(report(result));
   const again = ['watch', `--since ${result.since}`, result.seen.length && `--seen ${result.seen.join(',')}`,
     values.repo && `--repo ${values.repo}`, values.owner && `--owner ${values.owner}`].filter(Boolean);
-  console.log(`After replying, to keep waiting run comments.mjs with: ${again.join(' ')}`);
+  const when = result.reason === 'signin' ? 'After the user has signed in' : 'After replying';
+  console.log(`${when}, to keep waiting run comments.mjs with: ${again.join(' ')}`);
+  if (result.reason === 'signin') process.exitCode = 3;
 }
 
 // Older versions have no import.meta.main; say so instead of doing nothing.
@@ -404,6 +414,7 @@ if (import.meta.main === undefined && /comments\.mjs$/.test(process.argv[1] ?? '
 } else if (import.meta.main) {
   main(process.argv.slice(2)).catch((e) => {
     console.error(e.message);
-    process.exitCode = 2;
+    // 3: the sign-in, which only the user can mend.
+    process.exitCode = SIGNED_OUT.includes(e.kind) ? 3 : 2;
   });
 }

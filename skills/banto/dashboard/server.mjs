@@ -12,6 +12,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
 import { decisionLines, decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment } from '../comments.mjs';
 import { createUsageStore, REPO_ID } from './usage.mjs';
+import { runGh, SIGNED_OUT } from '../gh.mjs';
 
 // The product name shown to people. The page gets it from here ({{product}}), so renaming starts at this line.
 export const PRODUCT = 'Banto';
@@ -681,18 +682,14 @@ export function createAgentReader(projectsDir) {
 
 // ---------- Collection ----------
 
-const exec = (cmd, args, cwd) => new Promise((ok, fail) => {
-  execFile(cmd, args, {
-    cwd, timeout: 30_000, maxBuffer: 32 * 1024 * 1024,
-    env: { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' },
-  }, (err, stdout, stderr) => {
+const exec = (cmd, args, cwd) => (cmd === 'gh' ? runGh(args, { cwd }) : new Promise((ok, fail) => {
+  execFile(cmd, args, { cwd, timeout: 30_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
     if (!err) return ok(stdout);
     const error = new Error(clip(stderr || err.message, 200));
     if (err.code === 'ENOENT' && (!cwd || existsSync(cwd))) error.kind = `${cmd}-missing`;
-    else if (cmd === 'gh' && /gh auth login|HTTP 401/i.test(stderr)) error.kind = 'gh-auth';
     fail(error);
   });
-});
+}));
 
 // What the page needs to word an error: a kind, and the tool's own message as the detail.
 const errorOf = (e) => ({ kind: e.kind ?? 'other', detail: e.message });
@@ -765,7 +762,12 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
       // Asking for rate_limit does not use up the quota.
       github.remaining = await run('gh', ['api', 'rate_limit', '--jq', '.resources.graphql.remaining'], repo)
         .then((s) => (s.trim() ? Number(s) : null)).catch(() => null);
-      if (github.remaining === 0) throw Object.assign(new Error('GraphQL rate limit exhausted'), { kind: 'rate' });
+      if (github.remaining === 0) {
+        // Signed out, this quota reads as zero too.
+        await run('gh', ['api', 'user', '--jq', '.login'], repo)
+          .catch((e) => { if (SIGNED_OUT.includes(e.kind) || e.kind === 'gh-refresh') throw e; });
+        throw Object.assign(new Error('GraphQL rate limit exhausted'), { kind: 'rate' });
+      }
       const issues = JSON.parse(await run('gh', ['issue', 'list', '--state', 'all', '--limit', '200', '--json', ISSUE_FIELDS], repo));
       const prs = JSON.parse(await run('gh', ['pr', 'list', '--state', 'all', '--limit', '50', '--json', PR_FIELDS], repo));
       Object.assign(github, { issues, prs, at: Date.now() });
@@ -843,7 +845,8 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, comments: [...comments.values()], olderMark }),
   });
 
-  const githubDelay = () => (github.remaining !== null && github.remaining < 500 ? 120_000 : 15_000);
+  // While signed out, keep looking often, so that the page comes back soon after signing in.
+  const githubDelay = () => (!SIGNED_OUT.includes(github.error?.kind) && github.remaining !== null && github.remaining < 500 ? 120_000 : 15_000);
 
   return { refreshGithub, refreshLocal, snapshot, history, name, githubDelay, githubAt: () => github.at, identify };
 }
@@ -1111,7 +1114,7 @@ export async function findRunning(port, ids, version, saveDir = null) {
 
 // Identifies the code on disk, so that an updated plugin does not defer to the old server.
 export const codeVersion = () => createHash('sha256')
-  .update(['server.mjs', 'usage.mjs', 'index.html', '../comments.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
+  .update(['server.mjs', 'usage.mjs', 'index.html', '../comments.mjs', '../gh.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
   .digest('hex').slice(0, 16);
 
 // Terminal columns of a label; CJK characters take two.

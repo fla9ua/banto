@@ -276,3 +276,27 @@ test('the command line explains a wrong call and posts nothing', async () => {
     assert.ok(message.trim());
   }
 });
+
+test('watching: a sign-in that is gone ends the watch, also when reading still works', async () => {
+  const signedOut = () => Object.assign(new Error('gh: Requires authentication (HTTP 401)'), { kind: 'gh-auth', fatal: true });
+  const w = world({}, [banto(1, 4, 'question', -5)]);
+  const read = w.run;
+  let logins = 0;
+  w.options.run = async (args) => {
+    // Signed in at first. Then only what is public answers, and little quota is left.
+    if (args[1] === 'user' && logins++) throw signedOut();
+    return args[1] === 'rate_limit' ? '59' : read(args);
+  };
+  const result = await watch(w.options);
+  assert.deepEqual([result.reason, result.kind, w.naps.length], ['signin', 'gh-auth', 0]);
+
+  // A private repository answers 404.
+  let first = true;
+  const hidden = async (args) => {
+    if (args[1] !== 'user') throw Object.assign(new Error('gh: Not Found (HTTP 404)'), { fatal: true });
+    if (first) return (first = false), 'me';
+    throw signedOut();
+  };
+  assert.equal((await watch({ ...world().options, run: hidden })).reason, 'signin');
+  assert.match(report(result), /not signed in[\s\S]*does not mean/);
+});
