@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decisionBody, formatComment, questionBody } from '../skills/banto/comments.mjs';
+import { summaryBody } from '../skills/banto/story.mjs';
 import { createDashboard } from '../skills/banto/dashboard/http.mjs';
 import { listen } from '../skills/banto/dashboard/server.mjs';
 
@@ -96,8 +97,15 @@ const COMMENTS = [
     { body: 'サイトのドメイン名はどちらにしますか。\n\nプレビュー版を公開するのに、アドレスが必要です。\n\n1. 短い名前: 入力しやすいが、内容は伝わりにくい\n2. 内容が分かる名前: 何のサイトか分かるが、長い', recommend: '1', why: 'スマートフォンで入力する人が多いためです。', need: 'プレビュー版(#11)を公開するまで' }],
 ];
 
-function fakeComments(lang) {
-  return COMMENTS.map(([n, kind, ago, en, ja], i) => {
+// The posted summary, for the summary picture only.
+const SUMMARY = [
+  '## Done\n- Recipes can be added, edited and deleted #22 #23\n- Recipes can have photos #24\n- Quantities follow the number of servings #25\n## Decided\n- Quantities are numbers with a unit\n## Left\n- Search by ingredient is not finished\n- The domain name is yours to choose',
+  '## できたこと\n- レシピを追加、編集、削除できる #22 #23\n- レシピに写真を付けられる #24\n- 人数に合わせて分量が変わる #25\n## 決まったこと\n- 分量は数値と単位で持つ\n## 残っていること\n- 材料での検索はまだ途中\n- ドメイン名はあなたが決める',
+];
+const posted = (lang) => [1, 'summary', 1500, ...SUMMARY.map((text) => summaryBody(text, lang))];
+
+function fakeComments(lang, history) {
+  return [...COMMENTS, ...(history ? [posted(lang)] : [])].map(([n, kind, ago, en, ja], i) => {
     const said = lang === 'ja' ? ja : en;
     // A question in the form post question writes.
     const text = said?.recommend ? questionBody(said.body, said, lang) : said;
@@ -152,7 +160,7 @@ function fakeRun(lang, history = false) {
       return JSON.stringify({ data: { search: { issueCount: done }, repository: { pullRequests: { totalCount: done } } } });
     }
     if (a.startsWith('api user')) return 'cook\n';
-    if (a.includes('issues/comments')) return JSON.stringify([fakeComments(lang)]);
+    if (a.includes('issues/comments')) return JSON.stringify([fakeComments(lang, history)]);
     if (a.startsWith('api')) return '4000';
     return JSON.stringify({ id: 'R_example', nameWithOwner: 'example/recipes', url: 'https://github.com/example/recipes', visibility: 'PRIVATE' });
   };
@@ -272,7 +280,8 @@ async function summary(context, url, tag) {
   const page = await context.newPage();
   await page.goto(url);
   await page.click('#summaryOpen:not([disabled])');
-  await page.waitForSelector('#numbers .tiles');
+  await page.waitForSelector('#numbers .top');
+  await page.waitForSelector('#story ul');
   await page.evaluate(() => document.activeElement.blur());
   const dialog = await page.locator('#summary').boundingBox();
   const last = await page.locator('#numbers .top').boundingBox();

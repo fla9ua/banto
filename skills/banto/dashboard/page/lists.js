@@ -118,9 +118,13 @@ export function renderSide() {
   $('saveFailed').hidden = !state.saveFailed;
   $('saveFailed').textContent = state.saveFailed ? t.saveFailed : '';
   const { totals: sum, pm } = state;
-  swap($('totals'), [sum, pm, state.pmReading, state.records, state.countingMain], () => (sum || pm
-    ? [split(sum, pm, state.pmReading), state.countingMain ? null : el('p', 'note muted', t.pmOff)]
-    : [el('p', 'muted', noRecords())]));
+  // Before the records have been read, an amount would be too small.
+  swap($('totals'), [state.ready, sum, pm, state.pmReading, state.records, state.countingMain], () => {
+    if (!state.ready) return [el('p', 'muted', t.sum.loading)];
+    return sum || pm
+      ? [split(sum, pm, state.pmReading), state.countingMain ? null : el('p', 'note muted', t.pmOff)]
+      : [el('p', 'muted', noRecords())];
+  });
 
   $('decisionsBox').hidden = !state.decisions.length;
   drawRecords($('decisions'), state.decisions.slice(0, DECISIONS_SHOWN), true);

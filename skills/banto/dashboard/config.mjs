@@ -43,6 +43,7 @@ export const VIEW_MS = 5 * 60_000; // how long the repository's address and visi
 export const IMPORT_MS = 5 * 60_000; // how often records are saved while no page is open
 export const LAST_SAVE_MS = 5000; // how long stopping may spend reading records once more
 export const COUNTS_MS = 60_000; // how long GitHub's counts for the summary are used again
+export const WARM_MS = 30_000; // how often the summary may start a reading with no page open
 export const ISSUE_LIMIT = 200;
 export const CLOSED_LIMIT = 1000; // closed issues asked for, to count days, when the list has too few
 // A conversation this large is pointed out, because every response reads all of it again. Measured (issue #35):

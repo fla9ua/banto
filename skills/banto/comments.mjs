@@ -5,15 +5,17 @@
 //   node comments.mjs post note NUMBER [--lang ja] [--repo OWNER/NAME] < body
 //   node comments.mjs post decision NUMBER --re ID[,ID]|screen --decided TEXT --received TEXT --next TEXT [--lang ja]
 //   node comments.mjs post review PR_NUMBER --look TEXT --checked TEXT --unchecked TEXT [--lang ja]
+//   node comments.mjs post summary ROADMAP_NUMBER [--lang ja] [--repo OWNER/NAME] < body   (see references/summary.md)
 //   node comments.mjs watch [--pr N[,N]] [--once] [--owner LOGIN] [--repo OWNER/NAME] [--since TIME] [--seen KEYS] [--interval SEC] [--max-minutes N]
 // Claude writes with the owner's account, so only the mark on the first line tells the two apart.
 import { readFile } from 'node:fs/promises';
 import util from 'node:util';
 import { runGh, SIGNED_OUT } from './gh.mjs';
+import { summaryBody } from './story.mjs';
 
 // Anchored at the start, so that a quoted mark does not count.
 const MARK = /^\uFEFF?\s*<!--\s*banto:([a-z]+)(?:\s+re=([\w,]+))?\s*-->/;
-const KINDS = ['question', 'decision', 'note', 'review'];
+const KINDS = ['question', 'decision', 'note', 'review', 'summary'];
 const ENDED_MS = 14 * 86_400_000; // how far back a single look tells of reviews that have ended
 const LOOKBACK_MS = 90 * 86_400_000; // how far back a first look goes
 const BODY_CHARS = 4000;
@@ -245,6 +247,7 @@ const HEADINGS = {
     question: ['Banto: question', 'Answer with a new comment here. A number is enough.'],
     decision: ['Banto: decision'],
     note: ['Banto: note'],
+    summary: ['Banto: summary so far'],
     review: ['Banto: ready for your review', 'Merge it if it is good. If not, write what to change, here or on the lines of code. Approving does nothing.'],
   },
   // ja:start
@@ -253,6 +256,7 @@ const HEADINGS = {
     question: ['Banto: 質問', 'このスレッドに新しいコメントで答えてください。番号だけでもかまいません。'],
     decision: ['Banto: 方針'],
     note: ['Banto: 作業の記録'],
+    summary: ['Banto: これまでのまとめ'],
     review: ['Banto: レビューをお願いします', '問題がなければマージしてください。修正してほしい点は、ここかコードの行にコメントしてください。承認(Approve)の操作は不要です。'],
   },
   // ja:end
@@ -581,16 +585,21 @@ async function main(argv) {
   });
   const [command, kind, number] = positionals;
   if (command === 'post') {
-    if (!/^\d+$/.test(number ?? '')) throw new Error('Usage: comments.mjs post question|decision|note|review NUMBER < body');
+    if (!/^\d+$/.test(number ?? '')) throw new Error('Usage: comments.mjs post question|decision|note|review|summary NUMBER < body');
     const text = kind === 'decision' ? decisionBody(values, values.lang)
       : kind === 'review' ? reviewBody(values, values.lang)
       : values['body-file'] ? await readFile(values['body-file'], 'utf8')
         : Buffer.concat(await process.stdin.toArray()).toString('utf8');
-    const full = kind === 'question' ? questionBody(text, values, values.lang) : text;
+    const full = kind === 'question' ? questionBody(text, values, values.lang) : kind === 'summary' ? summaryBody(text, values.lang) : text;
     const body = formatComment(kind, full, { lang: values.lang, re: values.re?.split(',') });
     if (kind === 'review') {
       const state = await ghRun(['api', `${base(values.repo)}/pulls/${number}`, '--jq', '.state']);
       if (state.trim() !== 'open') throw new Error(`#${number} is not an open pull request`);
+    }
+    // The dashboard reads summaries from roadmap issues only.
+    if (kind === 'summary') {
+      const labels = await ghRun(['api', `${base(values.repo)}/issues/${number}`, '--jq', '.labels[].name']);
+      if (!labels.split('\n').includes('roadmap')) throw new Error(`Not posted: #${number} is not labeled roadmap`);
     }
     const made = JSON.parse(await postComment(ghRun, { repo: values.repo, n: number, body })
       .catch((e) => {

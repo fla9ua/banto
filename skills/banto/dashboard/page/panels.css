@@ -64,6 +64,15 @@
 #summary h3 { font-size: 14px; }
 #summary h4 { margin: 18px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
 #summary p { margin: 6px 0; }
+#story ul { margin: 4px 0; padding-left: 18px; }
+#story .lines { list-style: disc; }
+#story h4 { margin: 10px 0 4px; padding: 0; border: 0; }
+#story .finished { list-style: none; padding: 0; }
+#story .finished li { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+#story .finished .num { flex: none; white-space: nowrap; }
+#story .finished .muted { font-size: 12px; }
+#story .finished .title { flex: 1 1 auto; min-width: 0; }
+#summary section + section > h3 { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--edge); }
 .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; margin: 8px 0 0; }
 .tiles > div { border-left: 1px solid var(--line); padding-left: 10px; }
 .tiles dt { font-size: 12px; color: var(--muted); }

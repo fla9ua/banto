@@ -44,12 +44,16 @@ The right column shows the estimated cost and time so far: of the agents, of the
 </picture>
 </p>
 
-**Summary** in the header opens the repository's numbers so far: issues done, pull requests merged, cost, tokens and time, the median per issue, what the cost is made of by kind of token (rereading the conversation, cache writes, output, input), done issues and cost by day or week, the most expensive issues, and cost and tokens per model. They are counted when you open it. The counts of done issues and merged pull requests come from GitHub itself.
+**Summary** in the header opens the story so far, then the repository's numbers.
+
+At the top is what Claude last wrote: what got done, what was decided and what is left, in a few short lines with links to the issues, with when it was written and the issues finished since. Claude posts one on the `roadmap` issue at each milestone, or when you ask it to. Posting does not change an earlier one; only the newest is shown, and only one written with your `gh` account (or `--owner`). Summaries older than 90 days are not read. Without one, the recently finished issues are listed instead. The summary is not part of what you share.
+
+Below are the numbers: issues done, pull requests merged, cost, tokens and time, the median per issue, what the cost is made of by kind of token (rereading the conversation, cache writes, output, input), done issues and cost by day or week, the most expensive issues, and cost and tokens per model. They are counted when you open it; right after the dashboard starts, amounts read "Counting" until the records have been read. The counts of done issues and merged pull requests come from GitHub itself.
 
 <p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/summary-en-dark.png">
-  <img width="440" alt="The summary with made-up data: totals, cost by kind of token, done issues and cost by day, and the most expensive issues" src="docs/images/summary-en-light.png">
+  <img width="440" alt="The summary with made-up data: what got done, was decided and is left, the issues finished since, totals, cost by kind of token, done issues and cost by day, and the most expensive issues" src="docs/images/summary-en-light.png">
 </picture>
 </p>
 

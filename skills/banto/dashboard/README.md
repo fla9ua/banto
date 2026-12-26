@@ -17,6 +17,7 @@ Node's standard library only, no build step. Open only the file you need.
 | `pm.mjs` | The main conversation's share |
 | `prices.mjs` | Token prices and costs |
 | `totals.mjs` | Numbers for the summary |
+| `../story.mjs` | The summary in words: the form it is posted in and what is shown of it |
 | `usage.mjs` | Saved numbers |
 | `quota.mjs` | Usage limits that stopped work (from the records) |
 | `answer.mjs` | Checking a comment sent from the page |
@@ -38,7 +39,8 @@ Node's standard library only, no build step. Open only the file you need.
 | `lists.js` | Issue list and right column |
 | `detail.js` | Detail pane and history |
 | `reply.js` | Comments sent from the page |
-| `summary.js` | Summary dialog (charts) |
+| `summary.js` | Summary dialog (loading, numbers, charts) |
+| `story.js` | The summary in words at its top |
 | `share.js`, `share-data.js` | Share dialog and picture; what may be shared |
 | `settings.js` | Settings dialog and the key |
 | `notify.js` | Browser notifications |
