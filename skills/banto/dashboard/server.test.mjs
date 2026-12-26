@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import {
   addRow, buildState, ciState, countChecks, createAgentReader, createDashboard, describeTool, newRecord, nextSteps, totalSpan, usageOf,
   issueOfBranch, listen, matchIssue, parseWorktrees, promptOf, statusOf, summarizeTail,
-  codeVersion, costOf, createCollector, findRunning, MESSAGES as TERMINAL, openCommand, PRODUCT, projectsDirOf, terminalLanguage,
+  codeVersion, costOf, createCollector, findRunning, MESSAGES as TERMINAL, openCommand, PRODUCT, PRODUCT_URL, projectsDirOf, terminalLanguage,
 } from './server.mjs';
 
 const SERVER = fileURLToPath(new URL('./server.mjs', import.meta.url));
@@ -19,6 +19,7 @@ const issue = (number, extra = {}) => ({
   number, title: `Issue ${number}`, state: 'OPEN', stateReason: '', labels: [], body: '',
   blockedBy: { nodes: [], totalCount: 0 }, url: `https://example.invalid/${number}`, ...extra,
 });
+const view = (nameWithOwner, visibility = 'PRIVATE') => JSON.stringify({ nameWithOwner, visibility, url: `https://github.com/${nameWithOwner}` });
 const blocked = (...numbers) => ({ nodes: numbers.map((number) => ({ number, state: 'OPEN' })), totalCount: numbers.length });
 
 test('status precedence', () => {
@@ -146,7 +147,7 @@ test('serving: rejects other hosts, GET only, sends no bodies or conversations, 
     if (cmd === 'git') return a.startsWith('worktree') ? 'worktree /nowhere\nbranch refs/heads/main\n' : 'issue-4-map\nmain\n';
     if (a.startsWith('issue list')) return JSON.stringify([issue(4, { body: '- [ ] BODY-SECRET' })]);
     if (a.startsWith('pr list')) return '[]';
-    return a.startsWith('api') ? '4000' : 'me/fake';
+    return a.startsWith('api') ? '4000' : view('me/fake');
   };
   const { server } = createDashboard({ repo: '/nowhere', run, projectsDir: root, localMs: 50, githubMs: 50 });
   const port = await listen(server, 0);
@@ -285,7 +286,7 @@ test('only repositories given at startup can be chosen, and history reveals no c
     if (cmd === 'git') return a.startsWith('worktree') ? 'worktree /nowhere\nbranch refs/heads/main\n' : 'issue-4-map\nmain\n';
     if (a.startsWith('issue list')) return JSON.stringify([issue(4)]);
     if (a.startsWith('pr list')) return '[]';
-    return a.startsWith('api') ? '4000' : cwd === '/one' ? 'me/fake' : 'me/two';
+    return a.startsWith('api') ? '4000' : view(cwd === '/one' ? 'me/fake' : 'me/two');
   };
   const { server } = createDashboard({ repos: ['/one', '/two'], run, projectsDir: root, localMs: 50, githubMs: 50 });
   const port = await listen(server, 0);
@@ -363,7 +364,7 @@ test('issues are still shown when records cannot be read', async () => {
     if (cmd === 'git') return a.startsWith('worktree') ? 'worktree /nowhere\nbranch refs/heads/main\n' : 'main\n';
     if (a.startsWith('issue list')) return JSON.stringify([issue(4)]);
     if (a.startsWith('pr list')) return '[]';
-    return a.startsWith('api') ? '4000' : 'me/fake';
+    return a.startsWith('api') ? '4000' : view('me/fake');
   };
   for (const readAgents of [createAgentReader(join(tmpdir(), 'dash-absent-records')), async () => { throw new Error('x'); }]) {
     const collector = createCollector({ repo: '/nowhere', run, readAgents });
@@ -453,6 +454,7 @@ test('starting the server serves the page, and a second start reuses it', { time
   assert.equal(page.res.statusCode, 200);
   assert.ok(!page.body.includes('\r'));
   assert.ok(!page.body.includes('{{') && page.body.includes(`const PRODUCT = '${PRODUCT}';`));
+  assert.ok(page.body.includes(`const PRODUCT_URL = '${PRODUCT_URL}';`) && page.body.includes(`href="${PRODUCT_URL}"`));
 
   const again = await new Promise((ok, fail) => {
     execFile(process.execPath, [SERVER, repo, '--port', String(port)], { env, timeout: 30_000 }, (e, stdout) => (e ? fail(e) : ok(stdout)));
@@ -538,6 +540,13 @@ test('every key the page and the server use has a message', async () => {
   has(page.en.records, keys(server, /'(missing|unreadable|format)'/g), 'records');
 });
 
+test('every sharing word the page uses has a message', async () => {
+  const [html, page] = [await source('./index.html'), await pageMessages()];
+  const used = [...html.matchAll(/(?<![\w.])(?:words|t\.sharing)\.(\w+)/g)].map((m) => m[1]);
+  assert.ok(used.length);
+  for (const key of used) assert.ok(Object.hasOwn(page.en.sharing, key), key);
+});
+
 test('no text is written into the markup, and Japanese stays in the Japanese tables', async () => {
   for (const name of ['./index.html', './server.mjs']) {
     const rest = (await source(name)).replace(/\/\/ ja:start[\s\S]*?\/\/ ja:end/g, '');
@@ -546,4 +555,116 @@ test('no text is written into the markup, and Japanese stays in the Japanese tab
   const body = /<body>([\s\S]*?)<script>/.exec(await source('./index.html'))[1];
   const text = body.replace(/<[^>]*>/g, ' ').split(/\s+/).filter((w) => w && !['{{product}}', '-'].includes(w));
   assert.deepEqual(text, []);
+});
+
+// ---------- Sharing ----------
+
+const sharing = async () => {
+  const html = await source('./index.html');
+  const block = (name) => new RegExp(`// ${name}:start\n([\\s\\S]*?)// ${name}:end`).exec(html)[1];
+  return new Function('PRODUCT', `${block('messages')}${block('share')}return { MESSAGES, shareData, shareText, postUrl, postLength };`)(PRODUCT);
+};
+const money = (value) => `$${value.toFixed(2)}`;
+const nothing = { repo: false, titles: false, cost: false, link: false };
+const everything = { repo: true, titles: true, cost: true, link: true };
+// A state that carries something private everywhere it could.
+const privateState = () => ({
+  repo: 'folder-SECRET',
+  github: { name: 'someone/app', url: 'https://github.com/someone/app', public: false },
+  progress: { done: 1, total: 3 },
+  githubError: { detail: 'ERROR-SECRET' },
+  localError: { detail: 'ERROR-SECRET' },
+  totals: { activeMs: 60_000, cost: 1.5, unpriced: false, models: [{ model: 'MODEL-SECRET' }] },
+  agents: [{ id: 'agent-SECRET', activity: 'HISTORY-SECRET', stalled: false }, { id: 'b', stalled: true }],
+  activity: [{ title: 'RECENT-SECRET' }],
+  issues: [
+    { n: 1, status: 'done', title: 'DONE-SECRET', blockedBy: [], url: 'URL-SECRET' },
+    {
+      n: 2, status: 'working', blockedBy: [1], labels: ['LABEL-SECRET'],
+      title: 'Fix /Users/someone/app/a.ts, C:\\Users\\someone\\b.ts and ~/notes for someone@example.com on issue-2-login (wt-SECRET, feature/SECRET)',
+      worktree: { path: 'wt-SECRET', branch: 'feature/SECRET', subject: 'SUBJECT-SECRET' },
+      agents: [{ activity: 'HISTORY-SECRET' }], pr: { head: 'HEAD-SECRET' },
+    },
+    { n: 3, status: 'dropped', title: 'DROPPED-SECRET', blockedBy: [2] },
+  ],
+});
+const PRIVATE = /SECRET|Users|someone@|example\.com|notes|issue-2|a\.ts|b\.ts/;
+
+test('sharing: only numbers are included unless chosen', async () => {
+  const { shareData, shareText, MESSAGES } = await sharing();
+  const data = shareData(privateState(), nothing, PRODUCT_URL);
+  assert.deepEqual(data, {
+    done: 1, total: 3, running: 1, activeMs: 60_000, nodes: ['done', 'working'], edges: [[0, 1]],
+    repo: null, titles: [], cost: null, link: null,
+  });
+  for (const lang of ['en', 'ja']) assert.doesNotMatch(shareText(data, MESSAGES[lang].sharing, money), /someone|\$|Fix/);
+});
+
+test('sharing: paths, histories, addresses, branches, and errors never get in, whatever is chosen', async () => {
+  const { shareData, shareText, MESSAGES } = await sharing();
+  const data = shareData(privateState(), everything, PRODUCT_URL);
+  assert.deepEqual(Object.keys(data), ['done', 'total', 'running', 'activeMs', 'nodes', 'edges', 'repo', 'titles', 'cost', 'link']);
+  assert.equal(data.repo, 'someone/app');
+  assert.equal(data.titles.length, 1);
+  assert.match(data.titles[0], /^Fix …/);
+  assert.deepEqual(data.cost, { amount: 1.5, partly: false });
+  assert.equal(data.link, PRODUCT_URL);
+  assert.doesNotMatch(JSON.stringify(data), PRIVATE);
+  for (const lang of ['en', 'ja']) assert.doesNotMatch(shareText(data, MESSAGES[lang].sharing, money), PRIVATE, lang);
+});
+
+test('sharing: paths in titles are cut even without spaces or in other scripts, and ordinary slashes stay', async () => {
+  const { shareData } = await sharing();
+  const titleOf = (title) => shareData({ ...privateState(), issues: [{ n: 1, status: 'working', title, blockedBy: [] }] }, everything, PRODUCT_URL).titles[0];
+  assert.equal(titleOf('設定/Users/someone/秘密/a.ts を直す'), '設定… を直す');
+  assert.equal(titleOf('Read /home/太郎/メモ, then /data/顧客/一覧'), 'Read … then …');
+  assert.equal(titleOf('公開/非公開/限定 and input/output/cache'), '公開/非公開/限定 and input/output/cache');
+});
+
+test('sharing: a repository without a GitHub name is not named after its folder', async () => {
+  const { shareData } = await sharing();
+  const data = shareData({ ...privateState(), github: null, totals: null }, everything, PRODUCT_URL);
+  assert.deepEqual([data.repo, data.cost, data.activeMs], [null, null, null]);
+});
+
+test('sharing: the words read naturally for none, one, and all, and state what an amount is', async () => {
+  const { shareText, MESSAGES } = await sharing();
+  const say = (lang, extra) => shareText({ done: 0, total: 0, running: 0, repo: null, titles: [], cost: null, ...extra }, MESSAGES[lang].sharing, money);
+  assert.equal(say('en'), 'Progress with Banto: no issues yet.');
+  assert.equal(say('en', { total: 1 }), 'Progress with Banto: 1 issue planned, none done yet.');
+  assert.equal(say('en', { done: 1, total: 1 }), 'Progress with Banto: the only issue is done.');
+  assert.equal(say('en', { done: 5, total: 5 }), 'Progress with Banto: all 5 issues are done.');
+  assert.equal(say('en', { done: 1, total: 4, running: 1, repo: 'a/b' }), 'a/b with Banto: 1 of 4 issues done. 1 agent is working now.');
+  assert.equal(say('ja'), 'Bantoでの進み具合: Issueはまだありません。');
+  assert.equal(say('ja', { done: 1, total: 1 }), 'Bantoでの進み具合: 1件のIssueが完了しました。');
+  assert.equal(say('ja', { done: 1, total: 4, running: 2 }), 'Bantoでの進み具合: Issue 4件中1件が完了。担当2人が作業中です。');
+  assert.match(say('en', { cost: { amount: 2, partly: false } }), /\$2\.00 so far \(estimate at API list prices\)/);
+  assert.match(say('ja', { cost: { amount: 2, partly: true } }), /\$2\.00\(API標準料金換算の目安、単価が不明な分を除く\)/);
+  assert.match(say('en', { titles: ['x'.repeat(50), 'b', 'c'] }), /In progress: x{31}…; b; \+1 more\./);
+});
+
+test('sharing: the post window gets the text and the link, and long posts are noticed', async () => {
+  const { postUrl, postLength } = await sharing();
+  assert.equal(postUrl('a & b\n#1', null), 'https://x.com/intent/tweet?text=a%20%26%20b%0A%231');
+  const url = new URL(postUrl('完了 3', PRODUCT_URL));
+  assert.deepEqual([url.searchParams.get('text'), url.searchParams.get('url')], ['完了 3', PRODUCT_URL]);
+  assert.equal(postLength('abc', null), 3);
+  assert.equal(postLength('完了…', PRODUCT_URL), 2 + 2 + 2 + 24);
+});
+
+test('a repository is private unless GitHub says it is public', async () => {
+  const answers = [[view('me/a', 'PUBLIC'), true], [view('me/a'), false], [view('me/a', 'INTERNAL'), false], [new Error('x'), null]];
+  for (const [answer, expected] of answers) {
+    const run = async (cmd, args) => {
+      if (args.includes('view')) {
+        if (answer instanceof Error) throw answer;
+        return answer;
+      }
+      return args[0] === 'api' ? '4000' : '[]';
+    };
+    const collector = createCollector({ repo: '/nowhere', run, readAgents: async () => [] });
+    await collector.refreshGithub();
+    assert.deepEqual(collector.snapshot().github,
+      expected === null ? null : { name: 'me/a', url: 'https://github.com/me/a', public: expected });
+  }
 });

@@ -45,6 +45,11 @@ header { background: var(--surface); border-bottom: 1px solid var(--line); paddi
 .fill { height: 100%; width: 0; background: var(--done); transition: width .9s cubic-bezier(.2, .7, .2, 1); }
 #counts { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 #counts li { display: flex; align-items: center; gap: 5px; }
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover { text-decoration: underline; }
+footer { border-top: 1px solid var(--line); background: var(--surface); padding: 3px 20px; font-size: 12px; text-align: right; }
+footer a { color: var(--muted); }
+a.btn { color: inherit; text-decoration: none; }
 .meta { margin-left: auto; text-align: right; font-size: 12px; }
 .meta p { margin: 0; display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 
@@ -147,7 +152,19 @@ aside h2, #now h2 { margin-bottom: 6px; display: flex; align-items: center; gap:
 #close { flex: none; display: inline-flex; gap: 4px; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; }
 .inline { display: inline-block; margin-right: 8px; text-decoration: underline; color: var(--working); }
 
+#share { width: min(720px, calc(100% - 20px)); max-height: calc(100dvh - 20px); overflow: auto; padding: 14px 16px; color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: 8px; overflow-wrap: anywhere; }
+#share::backdrop { background: rgb(0 0 0 / .55); }
+#share .head, .actions, fieldset > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#share .head { justify-content: space-between; margin-bottom: 10px; }
+#share p { margin: 6px 0; }
+#sharePicture { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+fieldset { border: 0; margin: 10px 0 0; padding: 0; min-width: 0; }
+legend { padding: 0; font-weight: 600; }
+fieldset > div { gap: 4px 18px; margin-top: 4px; }
+#share textarea { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; resize: vertical; }
+
 @media (max-width: 760px) {
+  footer { text-align: left; padding-inline: 14px; }
   body { display: block; height: auto; }
   header { padding: 10px 14px; gap: 8px; }
   .progress { flex-basis: 100%; }
@@ -183,7 +200,7 @@ aside h2, #now h2 { margin-bottom: 6px; display: flex; align-items: center; gap:
   </div>
   <ul id="counts" data-i18n-label="counts"></ul>
   <div class="meta muted">
-    <p id="conn" role="status"></p>
+    <p><button type="button" class="btn" id="shareOpen" aria-haspopup="dialog" disabled></button> <span id="conn" role="status"></span></p>
     <p><button type="button" class="btn" id="notify" hidden></button></p>
     <p class="num"><span data-i18n="updated"></span> <span id="updated">-</span></p>
     <p class="num"><span data-i18n="checked"></span> <span id="checked">-</span></p>
@@ -222,6 +239,34 @@ aside h2, #now h2 { margin-bottom: 6px; display: flex; align-items: center; gap:
     <div id="historyBox"><h3 data-i18n="historyTitle"></h3><p class="note muted" id="historyNote"></p><ol id="history"></ol></div>
   </div>
 </main>
+<footer><a id="productLink" href="{{productUrl}}" target="_blank" rel="noopener noreferrer"></a></footer>
+<dialog id="share" aria-labelledby="shareHeading">
+  <div class="head"><h2 id="shareHeading" data-i18n="shareTitle"></h2><button type="button" class="btn" id="shareClose"><span data-i18n="close"></span></button></div>
+  <canvas id="sharePicture" width="1200" height="675" role="img"></canvas>
+  <fieldset>
+    <legend data-i18n="shareInclude"></legend>
+    <div>
+      <label><input type="checkbox" id="shareRepo"> <span data-i18n="shareRepo"></span> <span class="muted" id="shareRepoWhy"></span></label>
+      <label><input type="checkbox" id="shareTitles"> <span data-i18n="shareTitles"></span> <span class="muted" id="shareTitlesWhy"></span></label>
+      <label><input type="checkbox" id="shareCost"> <span data-i18n="shareCost"></span> <span class="muted" id="shareCostWhy"></span></label>
+      <label><input type="checkbox" id="shareLink"> <span data-i18n="shareLink"></span></label>
+    </div>
+  </fieldset>
+  <p class="s-owner" id="shareWarning" role="alert" hidden></p>
+  <p><label for="shareText" data-i18n="shareTextLabel"></label> <span class="muted note" data-i18n="shareRewrites"></span>
+    <textarea id="shareText" rows="3"></textarea></p>
+  <p class="note muted" id="shareLinkLine"></p>
+  <p class="note s-owner" id="shareLong" data-i18n="shareLong" hidden></p>
+  <div class="actions">
+    <button type="button" class="btn" id="shareSave"><span data-i18n="shareSave"></span></button>
+    <button type="button" class="btn" id="shareCopyImage"><span data-i18n="shareCopyImage"></span></button>
+    <button type="button" class="btn" id="shareCopyText"><span data-i18n="shareCopyText"></span></button>
+    <button type="button" class="btn" id="shareMenu"><span data-i18n="shareMenu"></span></button>
+    <a class="btn" id="shareX" target="_blank" rel="noopener noreferrer"><span data-i18n="shareX"></span></a>
+  </div>
+  <p class="note muted" data-i18n="shareXNote"></p>
+  <p class="note" id="shareStatus" role="status"></p>
+</dialog>
 <script>
 'use strict';
 // Icons are from Lucide (ISC License, Copyright (c) Lucide Icons and Contributors).
@@ -246,10 +291,14 @@ const ICONS = {
   closed: [['path', { d: 'm9 18 6-6-6-6' }]],
   opened: [['path', { d: 'm6 9 6 6 6-6' }]],
   right: [['path', { d: 'M5 12h14' }], ['path', { d: 'm12 5 7 7-7 7' }]],
+  share: [['circle', { cx: 18, cy: 5, r: 3 }], ['circle', { cx: 6, cy: 12, r: 3 }], ['circle', { cx: 18, cy: 19, r: 3 }], ['path', { d: 'm8.59 13.51 6.83 3.98' }], ['path', { d: 'm15.41 6.51-6.82 3.98' }]],
+  save: [['path', { d: 'M12 15V3' }], ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }], ['path', { d: 'm7 10 5 5 5-5' }]],
+  copy: [['rect', { x: 8, y: 8, width: 14, height: 14, rx: 2 }], ['path', { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' }]],
   external: [['path', { d: 'M15 3h6v6' }], ['path', { d: 'M10 14 21 3' }], ['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }]],
 };
 // The server fills in the product name. Rename it in server.mjs.
 const PRODUCT = '{{product}}';
+const PRODUCT_URL = '{{productUrl}}';
 const STORAGE = { lang: `${PRODUCT}-lang`, notify: `${PRODUCT}-notify` };
 // messages:start
 const plural = (n, one, many) => (n === 1 ? one : many);
@@ -387,6 +436,53 @@ const MESSAGES = {
       running: (l) => `Work on ${l} is in progress.`,
       nothing: () => 'No issue is ready to start.',
     },
+    share: 'Share',
+    shareTitle: 'Share progress',
+    shareInclude: 'Choose what to include',
+    shareRepo: 'Repository name',
+    shareTitles: 'Titles of issues in progress',
+    shareCost: 'Estimated cost',
+    shareLink: 'Link to Banto',
+    shareTextLabel: 'Text',
+    shareRewrites: 'Changing the first three choices rewrites it.',
+    shareLong: 'This is longer than a post on X allows. Shorten the text.',
+    shareSave: 'Save image',
+    shareCopyImage: 'Copy image',
+    shareCopyText: 'Copy text',
+    shareMenu: 'Share',
+    shareX: 'Post on X',
+    shareXNote: 'X does not attach the picture for you. Save or copy it, then paste it into the post. Nothing is posted until you do it on X.',
+    footer: `${PRODUCT} on GitHub`,
+    sharing: {
+      noRepo: '(not available from GitHub)',
+      noTitles: '(nothing in progress)',
+      noCost: '(no amount yet)',
+      private: 'This repository is private. The name and titles you include become public when you share them.',
+      unknown: 'Could not confirm that this repository is public, so it is treated as private. The name and titles you include become public when you share them.',
+      linkLine: (url) => `Added after the text: ${url}`,
+      copied: 'Copied.',
+      copyFailed: 'Could not copy.',
+      shareFailed: 'Could not open the share menu.',
+      heading: 'Progress',
+      done: (total) => plural(total, 'issue done', 'issues done'),
+      agents: (n) => plural(n, 'agent working', 'agents working'),
+      time: 'time spent',
+      duration: (h, m) => (h ? `${h}h ${m}m` : m ? `${m}m` : '<1m'),
+      cost: 'estimate at API list prices',
+      partly: 'unknown prices not included',
+      more: (n) => `+${n} more`,
+      alt: (done, total, running) => `${done} of ${total} issues done, ${running} ${plural(running, 'agent', 'agents')} working`,
+      join: (sentences) => sentences.join(' '),
+      list: (titles) => titles.join('; '),
+      progress: (done, total, repo) => `${repo ? `${repo} with ${PRODUCT}` : `Progress with ${PRODUCT}`}: ${
+        !total ? 'no issues yet.'
+          : done === total ? (total === 1 ? 'the only issue is done.' : `all ${total} issues are done.`)
+            : !done ? `${total} ${plural(total, 'issue', 'issues')} planned, none done yet.`
+              : `${done} of ${total} issues done.`}`,
+      running: (n) => `${n} ${plural(n, 'agent is', 'agents are')} working now.`,
+      working: (list) => `In progress: ${list}.`,
+      spent: (amount, partly) => `About ${amount} so far (estimate at API list prices${partly ? ', unknown prices not included' : ''}).`,
+    },
   },
   // ja:start
   ja: {
@@ -518,10 +614,113 @@ const MESSAGES = {
       running: (l) => `${l}の作業が進んでいます。`,
       nothing: () => 'いま着手できるIssueはありません。',
     },
+    share: '共有',
+    shareTitle: '進み具合を共有',
+    shareInclude: '含めるものを選ぶ',
+    shareRepo: 'リポジトリ名',
+    shareTitles: '作業中のIssueの題名',
+    shareCost: '金額の目安',
+    shareLink: 'Bantoへのリンク',
+    shareTextLabel: '文',
+    shareRewrites: '最初の3つを変えると、文は作り直されます。',
+    shareLong: 'Xの文字数の上限を超えています。文を短くしてください。',
+    shareSave: '画像を保存',
+    shareCopyImage: '画像をコピー',
+    shareCopyText: '文をコピー',
+    shareMenu: '共有メニュー',
+    shareX: 'Xに投稿する',
+    shareXNote: 'Xには画像が自動で付きません。保存かコピーをして、投稿画面に貼り付けてください。Xで投稿するまで、何も投稿されません。',
+    footer: `GitHubの${PRODUCT}`,
+    sharing: {
+      noRepo: '(GitHubから取れません)',
+      noTitles: '(作業中はありません)',
+      noCost: '(金額はまだありません)',
+      private: 'このリポジトリは非公開です。含めた名前や題名は、共有すると公開されます。',
+      unknown: 'このリポジトリが公開か確認できないため、非公開として扱います。含めた名前や題名は、共有すると公開されます。',
+      linkLine: (url) => `文の後に付くリンク: ${url}`,
+      copied: 'コピーしました。',
+      copyFailed: 'コピーできませんでした。',
+      shareFailed: '共有メニューを開けませんでした。',
+      heading: '進み具合',
+      done: () => 'Issue完了',
+      agents: () => '担当が作業中',
+      time: '所要時間',
+      duration: (h, m) => (h ? `${h}時間${m}分` : m ? `${m}分` : '1分未満'),
+      cost: 'API標準料金換算の目安',
+      partly: '単価が不明な分を除く',
+      more: (n) => `ほか${n}件`,
+      alt: (done, total, running) => `Issue ${total}件中${done}件が完了、担当${running}人が作業中`,
+      join: (sentences) => sentences.join(''),
+      list: (titles) => titles.join('、'),
+      progress: (done, total, repo) => `${repo ? `${repo}の進み具合(${PRODUCT})` : `${PRODUCT}での進み具合`}: ${
+        !total ? 'Issueはまだありません。'
+          : done === total ? (total === 1 ? '1件のIssueが完了しました。' : `全${total}件のIssueが完了しました。`)
+            : !done ? `Issue ${total}件、完了はこれからです。`
+              : `Issue ${total}件中${done}件が完了。`}`,
+      running: (n) => `担当${n}人が作業中です。`,
+      working: (list) => `作業中: ${list}。`,
+      spent: (amount, partly) => `ここまで約${amount}(API標準料金換算の目安${partly ? '、単価が不明な分を除く' : ''})。`,
+    },
   },
   // ja:end
 };
 // messages:end
+
+// share:start
+// The documented address of the post window (X Web Intents).
+const X_INTENT = 'https://x.com/intent/tweet';
+const TITLE_CHARS = 32;
+
+// Everything the shared picture and text are made from. Nothing else in the state may reach them.
+function shareData(state, choices, productUrl) {
+  const issues = state.issues.filter((i) => i.status !== 'dropped');
+  const at = new Map(issues.map((i, k) => [i.n, k]));
+  // Titles are free text, so what must never be shared is cut out of them too.
+  const known = state.issues.flatMap((i) => [i.worktree?.path, i.worktree?.branch]).filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  const clean = (title) => known.reduce((text, value) => text.split(value).join('…'), String(title))
+    .replace(/[\w.!#$%&'*+=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+/g, '…') // email addresses
+    .replace(/(?:file:\/\/|~[\\/]|(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\)[^\s'"`()]*/g, '…') // home, drive, and network paths
+    .replace(/\/(?:Users|home|root|var|private|tmp|opt|etc|usr|mnt|srv|Volumes)\/[^\s'"`()\u300c\u300d\u3001\u3002]*/g, '…') // paths under system folders
+    .replace(/(?<![\p{L}\p{N}_.:/-])\/(?:[\p{L}\p{N}_.@+-]+\/)+[\p{L}\p{N}_.@+-]*/gu, '…') // other absolute paths
+    .replace(/\bissue-\d+-[\w./-]*/g, '…') // working branches
+    .replace(/\s+/g, ' ').trim();
+  const cost = choices.cost ? state.totals?.cost : null;
+  return {
+    done: state.progress.done,
+    total: state.progress.total,
+    running: state.agents.filter((a) => !a.stalled).length,
+    activeMs: state.totals?.activeMs || null,
+    nodes: issues.map((i) => i.status),
+    edges: issues.flatMap((i, to) => i.blockedBy.filter((n) => at.has(n)).map((n) => [at.get(n), to])),
+    repo: (choices.repo && state.github?.name) || null,
+    titles: choices.titles ? issues.filter((i) => i.status === 'working').map((i) => clean(i.title)) : [],
+    cost: Number.isFinite(cost) ? { amount: cost, partly: !!state.totals.unpriced } : null,
+    link: choices.link ? productUrl : null,
+  };
+}
+
+const clipText = (text, max) => ([...text].length > max ? `${[...text].slice(0, max - 1).join('')}…` : text);
+
+// The suggested words. The link is not part of them; it is added where they are used.
+function shareText(data, words, money) {
+  const titles = data.titles.slice(0, 2).map((title) => clipText(title, TITLE_CHARS));
+  if (data.titles.length > 2) titles.push(words.more(data.titles.length - 2));
+  return words.join([
+    words.progress(data.done, data.total, data.repo),
+    data.running ? words.running(data.running) : null,
+    titles.length ? words.working(words.list(titles)) : null,
+    data.cost ? words.spent(money(data.cost.amount), data.cost.partly) : null,
+  ].filter(Boolean));
+}
+
+const postUrl = (text, link) => `${X_INTENT}?text=${encodeURIComponent(text)}${link ? `&url=${encodeURIComponent(link)}` : ''}`;
+// X counts most non-Latin characters twice, and any link as 23.
+const postLength = (text, link) => [...text].reduce((n, c) => {
+  const p = c.codePointAt(0);
+  return n + (p <= 0x10ff || (p >= 0x2000 && p <= 0x200d) || (p >= 0x2010 && p <= 0x201f) || (p >= 0x2032 && p <= 0x2037) ? 1 : 2);
+}, 0) + (link ? 24 : 0);
+// share:end
 
 const preference = (key, value) => {
   try {
@@ -606,7 +805,7 @@ function external(url, text) {
   const a = el('a', '', text, ' ', icon('external'));
   if (/^https:\/\//.test(url)) a.href = url;
   a.target = '_blank';
-  a.rel = 'noreferrer';
+  a.rel = 'noopener noreferrer';
   return a;
 }
 
@@ -1087,6 +1286,243 @@ function closeDetail() {
   if (opener?.isConnected) opener.focus({ preventScroll: true });
 }
 
+// ---------- Sharing ----------
+
+// The dependency graph as colors and shapes only, fitted into a box.
+function drawGraph(c, data, box, color) {
+  const depth = [];
+  const before = data.nodes.map(() => []);
+  for (const [from, to] of data.edges) before[to].push(from);
+  const depthOf = (k, trail) => {
+    if (depth[k] !== undefined) return depth[k];
+    if (trail.has(k)) return 0;
+    trail.add(k);
+    depth[k] = Math.max(0, ...before[k].map((b) => depthOf(b, trail) + 1));
+    trail.delete(k);
+    return depth[k];
+  };
+  const levels = [];
+  data.nodes.forEach((_, k) => (levels[depthOf(k, new Set())] ??= []).push(k));
+  // A tall level wraps into several columns.
+  const rows = Math.max(5, Math.ceil(Math.sqrt(data.nodes.length * 1.2)));
+  const cols = [];
+  const row = [];
+  for (const level of levels.filter(Boolean)) {
+    const mean = (k) => (before[k].length ? before[k].reduce((sum, b) => sum + (row[b] ?? 0), 0) / before[k].length : 0);
+    level.sort((a, b) => mean(a) - mean(b));
+    level.forEach((k, i) => (row[k] = i % rows));
+    for (let i = 0; i < level.length; i += rows) cols.push(level.slice(i, i + rows));
+  }
+  if (!cols.length) return;
+  const dx = Math.min(130, box.w / cols.length);
+  const dy = Math.min(84, box.h / Math.max(...cols.map((col) => col.length)));
+  const r = Math.min(24, dx * 0.32, dy * 0.36);
+  const points = [];
+  cols.forEach((col, x) => col.forEach((k, y) => {
+    points[k] = { x: box.x + box.w - dx * (cols.length - x - 0.5), y: box.y + box.h / 2 + (y - (col.length - 1) / 2) * dy };
+  }));
+  c.lineWidth = Math.max(1, r * 0.14);
+  c.strokeStyle = color('--edge');
+  for (const [from, to] of data.edges) {
+    const [a, b] = [points[from], points[to]];
+    c.beginPath();
+    c.moveTo(a.x + r, a.y);
+    c.bezierCurveTo((a.x + b.x) / 2, a.y, (a.x + b.x) / 2, b.y, b.x - r, b.y);
+    c.stroke();
+  }
+  data.nodes.forEach((status, k) => {
+    const { x, y } = points[k];
+    c.fillStyle = c.strokeStyle = color(`--${status}`);
+    c.lineWidth = r * 0.3;
+    c.beginPath();
+    if (status === 'review') {
+      c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath();
+      c.fill();
+    } else if (status === 'owner') {
+      c.moveTo(x, y - r); c.lineTo(x + r, y + r * 0.8); c.lineTo(x - r, y + r * 0.8); c.closePath();
+      c.fill();
+    } else if (status === 'done') {
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    } else {
+      c.setLineDash(status === 'waiting' ? [r * 0.55, r * 0.4] : []);
+      c.arc(x, y, r * 0.85, 0, Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      if (status === 'working') {
+        c.beginPath();
+        c.arc(x, y, r * 0.38, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+  });
+}
+
+// Draws on this computer only: system fonts and the page's own colors.
+function drawPicture(canvas, data) {
+  const words = t.sharing;
+  const c = canvas.getContext('2d');
+  const root = getComputedStyle(document.documentElement);
+  const color = (name) => root.getPropertyValue(name).trim();
+  const family = getComputedStyle(document.body).fontFamily;
+  // Shrinks to fit, then cuts.
+  const write = (text, x, y, { size, max, min = size * 0.7, weight = 400, fill = '--text', align = 'left' }) => {
+    let px = size;
+    const font = () => (c.font = `${weight} ${px}px ${family}`);
+    for (font(); px > min && c.measureText(text).width > max; font()) px -= 2;
+    let shown = text;
+    for (let chars = [...text]; chars.length && c.measureText(shown).width > max;) {
+      chars.pop();
+      shown = `${chars.join('')}…`;
+    }
+    c.fillStyle = color(fill);
+    c.textAlign = align;
+    c.fillText(shown, x, y);
+    return c.measureText(shown).width;
+  };
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = color('--surface');
+  c.fillRect(0, 0, 1200, 675);
+
+  write(data.repo ?? words.heading, 72, 96, { size: 46, max: 560, weight: 700 });
+  const [done, total] = [String(data.done), `/ ${data.total}`];
+  let big = 232;
+  const width = (text, size) => {
+    c.font = `700 ${size}px ${family}`;
+    return c.measureText(text).width;
+  };
+  while (big > 80 && width(done, big) + width(total, big / 2) + 24 > 560) big -= 4;
+  const w = write(done, 68, 308, { size: big, max: 560, weight: 700 });
+  write(total, 68 + w + 24, 308, { size: big / 2, max: 560, weight: 700, fill: '--muted' });
+  write(words.done(data.total), 72, 380, { size: 48, max: 560, weight: 600 });
+  c.fillStyle = color('--sunken');
+  c.fillRect(72, 402, 540, 16);
+  c.fillStyle = color('--done');
+  c.fillRect(72, 402, data.total ? (540 * data.done) / data.total : 0, 16);
+
+  drawGraph(c, data, { x: 670, y: 52, w: 458, h: 362 }, color);
+
+  const stats = [[String(data.running), words.agents(data.running), '--working']];
+  if (data.activeMs) {
+    const minutes = Math.floor(data.activeMs / 60000);
+    stats.push([words.duration(Math.floor(minutes / 60), minutes % 60), words.time, '--text']);
+  }
+  if (data.cost) stats.push([usd(data.cost.amount), words.cost, '--text', data.cost.partly ? words.partly : null]);
+  stats.forEach(([value, label, fill, note], k) => {
+    const x = 72 + k * 356;
+    write(value, x, 503, { size: 80, max: 330, min: 48, weight: 700, fill });
+    write(label, x, 544, { size: 34, max: 340, min: 26, fill: '--muted' });
+    if (note) write(note, x, 572, { size: 22, max: 340, fill: '--muted' });
+  });
+
+  const titles = data.titles.slice(0, 2);
+  titles.forEach((title, k) => {
+    const rest = k === 1 && data.titles.length > 2 ? `  ${words.more(data.titles.length - 2)}` : '';
+    c.fillStyle = color('--working');
+    c.fillRect(72, 599 + k * 42, 8, 26);
+    write(`${clipText(title, rest ? 30 : 60)}${rest}`, 94, 622 + k * 42, { size: 30, max: 650, min: 28 });
+  });
+
+  write(PRODUCT, 1128, 626, { size: 42, max: 340, weight: 700, align: 'right' });
+  write(PRODUCT_URL.replace(/^https:\/\//, ''), 1128, 658, { size: 26, max: 360, fill: '--muted', align: 'right' });
+  canvas.setAttribute('aria-label', [data.repo, words.alt(data.done, data.total, data.running),
+    ...stats.slice(1).map(([value, label]) => `${label} ${value}`), ...data.titles.slice(0, 2)].filter(Boolean).join(', '));
+}
+
+// The state as it was when the dialog opened; later updates do not touch what is being checked.
+let shared = null;
+let picture = null;
+let drawn = 0;
+const FILE_NAME = `${PRODUCT.toLowerCase()}-progress.png`;
+const imageFile = (blob) => new File([blob], FILE_NAME, { type: 'image/png' });
+const canCopyImage = !!(navigator.clipboard?.write && window.ClipboardItem);
+const canShareImage = !!(navigator.share && navigator.canShare?.({ files: [imageFile('')] }));
+
+function updateShare(rewrite) {
+  const data = shareData(shared, {
+    repo: $('shareRepo').checked, titles: $('shareTitles').checked, cost: $('shareCost').checked, link: $('shareLink').checked,
+  }, PRODUCT_URL);
+  if (rewrite) $('shareText').value = shareText(data, t.sharing, usd);
+  const exposes = ($('shareRepo').checked || $('shareTitles').checked) && !shared.github?.public;
+  $('shareWarning').hidden = !exposes;
+  $('shareWarning').textContent = exposes ? (shared.github ? t.sharing.private : t.sharing.unknown) : '';
+  drawPicture($('sharePicture'), data);
+  const turn = ++drawn;
+  picture = null;
+  const buttons = ['shareSave', 'shareCopyImage', 'shareMenu'].map($);
+  for (const b of buttons) b.disabled = true;
+  $('sharePicture').toBlob((blob) => {
+    if (turn !== drawn || !blob) return;
+    picture = blob;
+    for (const b of buttons) b.disabled = false;
+  }, 'image/png');
+  updatePost();
+}
+const sharedLink = () => ($('shareLink').checked ? PRODUCT_URL : null);
+const sharedText = () => [$('shareText').value, sharedLink()].filter(Boolean).join('\n');
+function updatePost() {
+  const link = sharedLink();
+  $('shareX').href = postUrl($('shareText').value, link);
+  $('shareLinkLine').textContent = link ? t.sharing.linkLine(link) : '';
+  $('shareLong').hidden = postLength($('shareText').value, link) <= 280;
+  $('shareStatus').textContent = '';
+}
+function openShare() {
+  if (!state?.loaded) return;
+  shared = state;
+  const offer = (id, available, why) => {
+    $(id).checked = false;
+    $(id).disabled = !available;
+    $(`${id}Why`).textContent = available ? '' : why;
+  };
+  offer('shareRepo', !!shared.github, t.sharing.noRepo);
+  offer('shareTitles', shared.issues.some((i) => i.status === 'working'), t.sharing.noTitles);
+  offer('shareCost', Number.isFinite(shared.totals?.cost), t.sharing.noCost);
+  $('shareLink').checked = true;
+  $('share').showModal();
+  updateShare(true);
+}
+async function tell(action, failed, done = '') {
+  try {
+    await action();
+    $('shareStatus').textContent = done;
+  } catch (e) {
+    // Closing the share menu is not a failure.
+    if (e.name !== 'AbortError') $('shareStatus').textContent = failed;
+  }
+}
+function setUpSharing() {
+  const labeled = [['shareOpen', 'share'], ['shareClose', 'close'], ['shareSave', 'save'], ['shareCopyImage', 'copy'], ['shareCopyText', 'copy'], ['shareMenu', 'share'], ['shareX', 'external']];
+  $('shareOpen').textContent = t.share;
+  $('shareOpen').title = t.shareTitle;
+  for (const [id, name] of labeled) $(id).prepend(icon(name));
+  $('productLink').replaceChildren(t.footer, ' ', icon('external'));
+  $('shareCopyImage').hidden = !canCopyImage;
+  $('shareMenu').hidden = !canShareImage;
+  $('shareOpen').addEventListener('click', openShare);
+  $('shareClose').addEventListener('click', () => $('share').close());
+  $('share').addEventListener('close', () => $('shareOpen').focus({ preventScroll: true }));
+  for (const id of ['shareRepo', 'shareTitles', 'shareCost']) $(id).addEventListener('change', () => updateShare(true));
+  // The link is not part of the text, so edits stay.
+  $('shareLink').addEventListener('change', updatePost);
+  $('shareText').addEventListener('input', updatePost);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if ($('share').open) updateShare(false); });
+  $('shareSave').addEventListener('click', () => {
+    const url = URL.createObjectURL(picture);
+    const a = el('a');
+    a.href = url;
+    a.download = FILE_NAME;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  $('shareCopyImage').addEventListener('click', () => tell(
+    () => navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]), t.sharing.copyFailed, t.sharing.copied));
+  $('shareCopyText').addEventListener('click', () => tell(
+    () => navigator.clipboard.writeText(sharedText()), t.sharing.copyFailed, t.sharing.copied));
+  $('shareMenu').addEventListener('click', () => tell(
+    () => navigator.share({ files: [imageFile(picture)], text: sharedText() }), t.sharing.shareFailed));
+}
+
 // ---------- Notifications ----------
 
 let seenAlerts = null;
@@ -1152,7 +1588,12 @@ function renderRepos() {
 
 function render() {
   const focused = document.activeElement;
-  $('repo').textContent = state.repo;
+  const heading = JSON.stringify([state.repo, state.github?.url]);
+  if ($('repo').sig !== heading) {
+    $('repo').replaceChildren(state.github?.url ? external(state.github.url, state.repo) : state.repo);
+    $('repo').sig = heading;
+  }
+  $('shareOpen').disabled = !state.loaded;
   if (state.roadmap) {
     if ($('roadmap').sig !== state.roadmap.title) $('roadmap').replaceChildren(external(state.roadmap.url, state.roadmap.title));
     $('roadmap').sig = state.roadmap.title;
@@ -1236,7 +1677,9 @@ $('lang').addEventListener('change', (e) => {
 });
 $('close').prepend(icon('close'));
 $('close').addEventListener('click', closeDetail);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
+// Escape closes the share dialog by itself, and then leaves the detail pane alone.
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('share').open) closeDetail(); });
+setUpSharing();
 new ResizeObserver(() => sizeGraph()).observe($('graphPane'));
 $('scroller').addEventListener('scroll', showOverflow);
 $('toggleDone').addEventListener('click', () => toggleDone(false));
