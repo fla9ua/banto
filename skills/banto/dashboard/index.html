@@ -29,6 +29,7 @@
       <label><span data-i18n="language"></span> <select id="lang"></select></label>
     </div>
     <div class="states">
+      <a class="btn" id="productLink" href="{{productUrl}}" target="_blank" rel="noopener noreferrer"></a>
       <span id="conn" role="status"></span>
       <span class="num"><span data-i18n="checked"></span> <span id="checked">-</span></span>
     </div>
@@ -85,7 +86,6 @@
     <details id="tree" hidden><summary data-i18n="worktreeRow"></summary><div id="treeBody"></div></details>
   </div>
 </main>
-<footer><a id="productLink" href="{{productUrl}}" target="_blank" rel="noopener noreferrer"></a></footer>
 <dialog id="summary" aria-labelledby="summaryTitle">
   <div class="head"><h2 id="summaryTitle" data-i18n="summaryTitle"></h2><button type="button" class="btn" id="summaryClose"><span data-i18n="close"></span></button></div>
   <section aria-labelledby="storyTitle"><h3 id="storyTitle" data-i18n="storyTitle"></h3><div id="story" aria-live="polite"></div></section>
@@ -130,6 +130,7 @@
     </div>
   </fieldset>
   <div id="settingsList"></div>
+  <div id="settingsRules"></div>
   <p id="settingsStatus" role="status"></p>
 </dialog>
 <script type="module" src="/page/main.js"></script>

@@ -9,5 +9,5 @@ export const PAGE_FILES = [
 export const SERVER_FILES = [
   'access.mjs', 'answer.mjs', 'collect.mjs', 'config.mjs', 'http.mjs', 'judge.mjs', 'pm.mjs', 'prices.mjs', 'quota.mjs',
   'records.mjs', 'served.mjs', 'server.mjs', 'state.mjs', 'stuck.mjs', 'totals.mjs', 'usage.mjs',
-  '../comments.mjs', '../files.mjs', '../gh.mjs', '../settings.mjs', '../story.mjs',
+  '../comments.mjs', '../files.mjs', '../gh.mjs', '../rules.mjs', '../settings.mjs', '../story.mjs',
 ];

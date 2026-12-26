@@ -218,3 +218,12 @@ test('the page never keeps a readable key, and takes the ticket out of its addre
   const useLink = /async function useLink\(\) \{([\s\S]*?)\n\}/.exec(html)[1];
   assert.ok(useLink.indexOf('history.replaceState') > 0 && useLink.indexOf('history.replaceState') < useLink.indexOf('fetch('));
 });
+
+test('the settings screen gets the user\'s own rules, only when it asks, as they are in the file', async (t) => {
+  const home = await temp(t);
+  const { port } = await start(t, { home });
+  assert.deepEqual((await ask(port, '/settings')).body.rules, []);
+  await writeFile(join(home, 'rules.md'), '<b>Ask</b> first.\n');
+  const { body } = await ask(port, '/settings');
+  assert.deepEqual(body.rules, [{ from: 'user', status: 'on', text: '<b>Ask</b> first.' }]);
+});

@@ -116,7 +116,7 @@ Press **Settings** on the dashboard to choose what Banto does, for all repositor
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-en-dark.png">
-  <img width="440" alt="The settings screen: a switch for each setting with a short description; one waits for the user's agreement" src="docs/images/settings-en-light.png">
+  <img width="440" alt="The settings screen: a switch for each setting with a short description; one waits for the user's agreement; below them, the user's own rules" src="docs/images/settings-en-light.png">
 </picture>
 
 | Setting | Name for `settings.mjs` | Starts as | A change takes effect |
@@ -139,6 +139,31 @@ Press **Settings** on the dashboard to choose what Banto does, for all repositor
 - **Turning saving off** stops it at once and hides the saved numbers; the files stay. When you turn it on again, work whose records still exist is saved too, including work done in between.
 - **Turning off the main conversation** leaves its share out of the screen and of what is saved, and its records are not read (unless another repository on the same dashboard counts it). Files saved before stay.
 - They are kept in `~/.banto/settings.json`, which only you can read, next to `key`, the file that lets your browser change them. `BANTO_HOME` moves the whole folder. A damaged file is left as it is: Banto then uses the starting values, with your review before merging on, and tells you. The key does not expire. To shut out every browser that has used a link, delete `key` and restart the dashboard.
+
+### Rules of your own
+
+For what the settings do not cover, such as what to ask first or what a pull request must show, write rules in your own words, in plain Markdown. Without them nothing changes.
+
+```markdown
+- A person reviews every change to prices or legal pages before it is merged.
+- When a screen changes, attach a phone-width picture to the pull request.
+- Give hard issues to opus.
+- Start no new agents between 22:00 and 07:00.
+```
+
+| File | Counts for |
+| --- | --- |
+| `.banto/rules.md` in the repository | that repository; commit it to share it with a team |
+| `~/.banto/rules.md` (in `BANTO_HOME` if set) | all your repositories |
+
+- **Or CLAUDE.md?** CLAUDE.md is for all work, such as how to write the code. These rules are only for how Banto runs it.
+- **Order:** what you say now, CLAUDE.md, repository rules, your own rules, settings, then the defaults. When two disagree, Claude takes the stricter one and tells you.
+- **No rule removes a safeguard.** The question before anything irreversible, a production deploy, a release, billing or sending outside, the mark on comments and the question before the first merge stay, whatever a rule says.
+- **A repository's rules wait for your agreement.** Someone else may have written them, so Claude shows you the whole text before the first use and after every change.
+- A file may be up to 8 KB. A larger one is not used, and Claude asks you to shorten it.
+- Ask Claude to write rules of your own, and it asks you a few questions and suggests candidates from your past decisions. Only what you agree to is added.
+- A change counts from the next issue. The settings screen of the dashboard shows the rules in effect, read only.
+- Rules, like the rest, are instructions to a model, not a technical barrier.
 
 ### Ways of working
 
@@ -232,6 +257,7 @@ The dashboard reads:
 - Claude Code's subagent records (`~/.claude/projects/*/*/subagents/`, or under `CLAUDE_CONFIG_DIR`). It opens the start of every one, including those of other projects, to find the ones about yours. The page gets model names, times, token counts, tool names, file names and the short descriptions of commands, not the conversation.
 - The records of main conversations that ran subagents (`<conversation>.jsonl` beside `subagents/`), including those of other projects, to count the [PM's share](#the-main-conversations-share). Only the lines about responses, about agents starting and reporting, and the marks of a compacted conversation are looked at; numbers and ids are kept, and no text of the conversation is kept, shown or saved.
 - Issues, pull requests and repository visibility, through `gh`. The page shows the text of each issue's checklist items; shared pictures and text never include it.
+- [Your own rules](#rules-of-your-own) (`.banto/rules.md` in the repository and `rules.md` in Banto's folder), when you open the settings screen. Only the text of rules in effect goes to the page, never into shared pictures or text.
 - Comments on issues and pull requests (those changed in the last 90 days), through `gh`, to show questions, your answers and the replies. They are kept in memory only, shown as short lines of plain text, and never included in shared pictures or text.
 - Worktrees, branches, the latest commits and the number of uncommitted files, through `git`
 - From the records above, also the kind and the times of a usage limit that was hit.
@@ -290,7 +316,7 @@ claude plugin uninstall banto@banto
 claude plugin marketplace remove banto
 ```
 
-The settings and the saved numbers stay in `~/.banto/` (or the folder you chose); delete it if you no longer want them. Claude Code may keep a cached copy in `~/.claude/plugins/cache/banto`; you can delete that folder. Issues, pull requests, branches and worktrees made while working stay where they are. To keep the plugin but turn it off, run `claude plugin disable banto@banto`.
+The settings, your own rules and the saved numbers stay in `~/.banto/` (or the folder you chose); delete it if you no longer want them. Claude Code may keep a cached copy in `~/.claude/plugins/cache/banto`; you can delete that folder. Issues, pull requests, branches and worktrees made while working stay where they are. To keep the plugin but turn it off, run `claude plugin disable banto@banto`.
 
 ## License
 
