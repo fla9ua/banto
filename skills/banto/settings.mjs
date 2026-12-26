@@ -130,13 +130,13 @@ export const SETTINGS = [
   {
     key: 'show_limits', group: 'records', from: 'now', start: true,
     claude: {
-      on: 'The dashboard says when a usage limit has stopped work, and shows what is left of the limits if set up (references/usage-limits.md).',
+      on: 'The dashboard says when a usage limit has stopped work, and when it can resume.',
       off: 'The dashboard says nothing about usage limits.',
     },
     words: {
-      en: { name: 'Show usage limits', about: 'When a limit is hit, when work can resume, and what is left (needs a status line change).' },
+      en: { name: 'Show usage limits', about: 'When a limit stops work, shows when it can resume.' },
       // ja:start
-      ja: { name: '利用上限を表示する', about: '上限に達したことと再開の時刻、残りの割合を出します。残りはステータスラインの設定が必要です。' },
+      ja: { name: '利用上限を表示する', about: '上限で作業が止まったとき、再開できる時刻を出します。' },
       // ja:end
     },
   },

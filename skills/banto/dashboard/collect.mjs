@@ -6,7 +6,6 @@ import { MAIN_WAIT_MS, COMMENTS_MS, POST_MS, COMMENTS_DAYS, VIEW_MS, ISSUE_LIMIT
 import { clip, parseWorktrees, issueOfBranch, slashes } from './judge.mjs';
 import { createMainReader, mainUsageOf, mainLimitsOf } from './pm.mjs';
 import { usageOf, costOf, costPartsOf, PRICES_CHECKED } from './prices.mjs';
-import { readStored, remainingOf } from './quota.mjs';
 import { createAgentReader } from './records.mjs';
 import { shares, buildState } from './state.mjs';
 import { countsArgs, parseCounts, isDone, buildTotals } from './totals.mjs';
@@ -34,7 +33,7 @@ const PR_FIELDS = 'number,title,state,headRefName,headRefOid,isDraft,statusCheck
 // Claude Code keeps its records under CLAUDE_CONFIG_DIR when that is set.
 export const projectsDirOf = (env = process.env) => join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
 
-export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, saves = () => true, countsMain = () => true, readsComments = () => true, showsLimits = () => true, home = null, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS, postMs = POST_MS }) {
+export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, saves = () => true, countsMain = () => true, readsComments = () => true, showsLimits = () => true, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS, postMs = POST_MS }) {
   // Comments stay in memory only.
   const comments = new Map();
   let self = null;
@@ -247,8 +246,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     countingMain: countsMain(github.id),
     ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), pmContext: countsMain(github.id) ? mainContext : null, comments: [...comments.values()], olderMark, readsComments: readsComments(github.id),
       mainLimits: countsMain(github.id) ? mainLimits : [],
-      // null: the display of usage limits is turned off.
-      quota: showsLimits(github.id) ? remainingOf(readStored(home), Date.now()) : null }),
+      showLimits: showsLimits(github.id) }),
   });
 
   // Whose name a comment sent from here would carry, and why one cannot be sent (null: it can).

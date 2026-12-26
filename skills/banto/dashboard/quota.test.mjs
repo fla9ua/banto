@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { addMainRow, mainLimitsOf, newConversation } from './pm.mjs';
-import { holds, limitOfRow, remainingOf } from './quota.mjs';
+import { holds, limitOfRow } from './quota.mjs';
 import { addRow, newRecord } from './records.mjs';
 import { buildState } from './state.mjs';
 import { agentKey } from './usage.mjs';
@@ -25,7 +25,7 @@ const agent = (id, issue, lastAt, ...rows) => {
   return { id, issue, model: acc.model, lastAt, ended: acc.ended, spans: acc.spans, usage: acc.usage, history: [], limit: acc.limit, repliedAt: acc.repliedAt };
 };
 const issues = [7, 8].map((number) => ({ number, title: `T${number}`, state: 'OPEN', labels: [] }));
-const state = (agents, more = {}) => buildState({ issues, agents, now: NOW, quota: remainingOf(null, NOW), ...more });
+const state = (agents, more = {}) => buildState({ issues, agents, now: NOW, ...more });
 
 test('only a usage limit counts, not other API errors', () => {
   assert.deepEqual(limitOfRow(hit(0)), { type: 'five_hour', resetsAt: NOW + 60 * MIN, at: NOW });
@@ -80,16 +80,6 @@ test('an unknown reset time, a main conversation alone, and the display turned o
   assert.deepEqual([pm.limits[0].type, pm.limits[0].pm], ['seven_day', true]);
   addMainRow(conv, reply(0));
   assert.equal(conv.limit, null);
-  const off = state([agent('a', 7, NOW - 30 * MIN, hit(-30 * MIN))], { quota: null });
-  assert.deepEqual([off.limits, off.quota, off.issues[0].limited], [[], null, false]);
-});
-
-test('what is left: values past their reset are not shown, and the reason for none is told', () => {
-  assert.equal(remainingOf(null, NOW).setup, 'none');
-  assert.equal(remainingOf({ v: 1, seenAt: NOW }, NOW).setup, 'empty');
-  const stored = { v: 1, seenAt: NOW, five_hour: { used: 80.5, resetsAt: NOW + MIN, at: NOW } };
-  const some = remainingOf(stored, NOW);
-  assert.deepEqual([some.windows[0].left, some.windows[0].low, some.missing], [19, true, ['seven_day']]);
-  const later = remainingOf(stored, NOW + 2 * MIN);
-  assert.deepEqual([later.windows, later.reset], [[], ['five_hour']]);
+  const off = state([agent('a', 7, NOW - 30 * MIN, hit(-30 * MIN))], { showLimits: false });
+  assert.deepEqual([off.limits, off.issues[0].limited], [[], false]);
 });

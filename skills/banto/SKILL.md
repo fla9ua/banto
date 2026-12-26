@@ -192,7 +192,7 @@ Read `${CLAUDE_SKILL_DIR}/references/saving-usage.md` to choose a model, group i
 
 ## Usage limits
 
-An agent that a usage limit stopped has not failed: do not retry or replace it while the limit holds. Afterwards, and when the user asks to see what is left of their limits (or to undo that), follow `references/usage-limits.md`. Change Claude Code's settings only when the user asks, after showing them the change and getting their yes.
+An agent that a usage limit stopped has not failed: do not retry or replace it while the limit holds. Afterwards, follow `references/usage-limits.md`.
 
 ## Reporting to the user
 
