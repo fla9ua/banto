@@ -26,12 +26,12 @@ Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用�
 </picture>
 </p>
 
-下には、担当の作業が新しい順に並び、読む、編集、コマンド、検索がアイコンで分かります。このIssueを待っているIssueも出ます。
+下には、担当の作業が終わった時刻(終わっていなければ「実行中」)と一緒に新しい順に並び、読む、編集、コマンド、検索がアイコンで分かります。このIssueを待っているIssueも出ます。
 
 <p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/issue-history-ja-dark.png">
-  <img width="312" alt="5番のIssueの作業履歴。テストの失敗、修正、成功、Pull Requestの作成" src="docs/images/issue-history-ja-light.png">
+  <img width="312" alt="5番のIssueの作業履歴と終了時刻。テストの成功、Pull Requestの作成、実行中のCI待ち" src="docs/images/issue-history-ja-light.png">
 </picture>
 </p>
 

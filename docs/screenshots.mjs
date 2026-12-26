@@ -59,6 +59,7 @@ const SEARCH_STEPS = [
   ['Bash', ['Check the types and lint', '型とlintを確認']],
   ['Bash', ['Commit and push the branch', 'コミットしてブランチをpush']],
   ['Bash', ['Open the pull request', 'プルリクエストを作成']],
+  ['Bash', ['Wait for CI to finish', 'CIの完了を待つ']], // still running: it has no result
 ];
 // The acceptance criteria of issue #5 (the others show only their count).
 const SEARCH_CRITERIA = [
@@ -117,15 +118,19 @@ async function fakeRecords(dir, lang) {
     if (activity) for (let m = ago + length; m > ago; m -= 8) rows.push({ type: 'progress', timestamp: iso(m) });
     steps.forEach(([name, what], i) => {
       const last = i === steps.length - 1;
+      const id = `t${issue}-${i}`;
+      const started = last ? ago : ago + length - ((i + 1) * length) / steps.length;
       rows.push({
-        type: 'assistant', timestamp: iso(last ? ago : ago + length - ((i + 1) * length) / steps.length),
+        type: 'assistant', timestamp: iso(started),
         message: {
           id: `m${issue}-${i}`, model, stop_reason: last && ended ? 'end_turn' : 'tool_use',
           // All of the agent's tokens are put on its last response.
           usage: last ? { input_tokens: k * 90, output_tokens: k * 1000, cache_read_input_tokens: k * 52_000, cache_creation_input_tokens: k * 6000 } : undefined,
-          content: [call(name, what)],
+          content: [{ ...call(name, what), id }],
         },
       });
+      // Each step but the last has finished before the next one starts.
+      if (!last) rows.push({ type: 'user', timestamp: iso(started - length / steps.length / 2), message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } });
     });
     await writeFile(join(subagents, `agent-${issue}.jsonl`), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
   }

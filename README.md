@@ -26,12 +26,12 @@ Click an issue in the graph and its details open beside it: how many acceptance 
 </picture>
 </p>
 
-Further down are the agents' steps, newest first, marked as reading, editing, running a command or searching, and the issues that wait on this one.
+Further down are the agents' steps, newest first, each with the time it finished (or that it is still running), marked as reading, editing, running a command or searching, and the issues that wait on this one.
 
 <p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/issue-history-en-dark.png">
-  <img width="312" alt="Issue 5's history: tests failing, a fix, tests passing, and the pull request" src="docs/images/issue-history-en-light.png">
+  <img width="312" alt="Issue 5's history with finishing times: tests passing, the pull request, and waiting for CI, still running" src="docs/images/issue-history-en-light.png">
 </picture>
 </p>
 

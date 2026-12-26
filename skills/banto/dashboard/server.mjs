@@ -443,7 +443,7 @@ export function kindOfTool(name) {
 
 // What is accumulated for one agent as its record grows.
 export const newRecord = () => ({
-  model: null, activity: null, history: [], usage: new Map(), spans: [], record: [], recordChars: 0, ended: false, handback: false, rows: 0, replies: 0,
+  model: null, activity: null, history: [], open: new Map(), usage: new Map(), spans: [], record: [], recordChars: 0, ended: false, handback: false, rows: 0, replies: 0,
 });
 
 const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
@@ -470,6 +470,13 @@ export function addRow(acc, row) {
   }
 
   if (row.type === 'user') {
+    // A result closes its call: that is when the step finished.
+    for (const block of blocks) {
+      if (block?.type !== 'tool_result') continue;
+      const step = acc.open.get(block.tool_use_id);
+      if (step && Number.isFinite(at)) step.end = Math.max(at, step.at);
+      acc.open.delete(block.tool_use_id);
+    }
     const text = typeof m.content === 'string' ? m.content : blocks.find((b) => b?.type === 'text')?.text;
     // The result after a report, or an interruption mark, ends it. A new instruction resumes it.
     acc.ended = acc.handback || String(text ?? '').startsWith('[Request interrupted');
@@ -487,7 +494,13 @@ export function addRow(acc, row) {
     if (!text) continue;
     acc.activity = text;
     if (call.name === 'SubagentHandback') acc.handback = true;
-    if (Number.isFinite(at)) acc.history.push({ at, text, kind: kindOfTool(call.name) });
+    if (!Number.isFinite(at)) continue;
+    const step = { at, text, kind: kindOfTool(call.name) };
+    acc.history.push(step);
+    if (typeof call.id !== 'string') continue;
+    // Calls that never get a result are dropped, oldest first.
+    acc.open.set(call.id, step);
+    if (acc.open.size > HISTORY_PER_AGENT) acc.open.delete(acc.open.keys().next().value);
   }
   if (acc.history.length > HISTORY_PER_AGENT) acc.history.splice(0, acc.history.length - HISTORY_PER_AGENT);
   const u = m.usage;
@@ -740,11 +753,18 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
 
   const name = () => github.name ?? basename(repo);
 
-  // An agent's history: times and tool call descriptions only.
+  // An agent's history: times and tool call descriptions only. A step without a result is running
+  // while its agent is; otherwise only its start is known.
   function history(n) {
     const all = local.agents.filter((a) => a.issue === n)
-      .flatMap((a) => (a.history ?? []).map(({ at, text, kind }) => ({ at, text, kind, model: a.model })))
-      .sort((a, b) => b.at - a.at);
+      .flatMap((a) => {
+        const running = !a.ended && Date.now() - a.lastAt < ACTIVE_MS;
+        return (a.history ?? []).map(({ at, end, text, kind }) => ({
+          at, ...(end !== undefined ? { end } : running && { running }), text, kind, model: a.model,
+        }));
+      })
+      // Running steps first, then newest first by when they finished.
+      .sort((a, b) => !!b.running - !!a.running || (b.end ?? b.at) - (a.end ?? a.at));
     // saved: some of this issue's agents are known only by their numbers.
     return { total: all.length, entries: all.slice(0, HISTORY_SHOWN), saved: local.agents.some((a) => a.issue === n && a.saved) };
   }

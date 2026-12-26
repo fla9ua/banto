@@ -181,7 +181,7 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 .timeline li { position: relative; display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; gap: 8px; padding: 4px 0; font-size: 13px; }
 .timeline li::before { content: ""; position: absolute; left: 7px; top: 0; bottom: 0; width: 1px; background: var(--line); }
 .timeline li .icon { position: relative; margin-top: 2px; background: var(--surface); box-shadow: 0 0 0 2px var(--surface); }
-.timeline li .when { font-size: 12px; color: var(--muted); }
+.timeline li .when { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .rel { display: flex; gap: 6px; align-items: center; width: 100%; padding: 2px 0; }
 .rel .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--working); }
 .rel:hover .title, .rel:focus-visible .title { text-decoration: underline; }
@@ -452,6 +452,10 @@ const MESSAGES = {
     openIssue: (n) => `Open issue #${n}`,
     historyLoading: 'Loading.',
     historyFailed: 'Could not load the history.',
+    stepRunning: 'Running',
+    stepFrom: (time) => `from ${time}`,
+    stepFinished: (end, start) => `Finished ${end}, started ${start}`,
+    stepStarted: (start) => `Started ${start}`,
     historyNotKept: 'The work history is no longer available (only the numbers were saved).',
     saveFailed: 'Can’t save or read the saved numbers. Check the folder’s permissions and free space.',
     notifyBlocked: 'Allow notifications for this page in your browser settings',
@@ -636,6 +640,10 @@ const MESSAGES = {
     openIssue: (n) => `Issue #${n} を開く`,
     historyLoading: '読み込んでいます。',
     historyFailed: '履歴を取得できませんでした。',
+    stepRunning: '実行中',
+    stepFrom: (time) => `${time} 開始`,
+    stepFinished: (end, start) => `終了 ${end}、開始 ${start}`,
+    stepStarted: (start) => `開始 ${start}`,
     historyNotKept: '作業履歴は残っていません(数字だけ保存しています)。',
     saveFailed: '数字の保存か読み込みができません。保存先の権限と空き容量を確認してください。',
     notifyBlocked: 'ブラウザの設定で、このページの通知を許可すると使えます',
@@ -844,6 +852,16 @@ function time(at) {
 }
 const clock = (at) => new Date(at).toLocaleTimeString(LOCALE);
 const monthDay = new Intl.DateTimeFormat(LOCALE, { month: LANG === 'ja' ? 'numeric' : 'short', day: 'numeric' });
+const hourMinute = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit' });
+const fullTime = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'medium' });
+// Hours and minutes, with the date when it is not today.
+const shortTime = (at) => (new Date(at).toDateString() === new Date().toDateString() ? '' : `${monthDay.format(at)} `) + hourMinute.format(at);
+// What a history entry shows for its time, and the exact times behind it. It does not change as time passes.
+const stepTime = ({ at, end, running }) => {
+  if (running) return { label: t.stepRunning, exact: t.stepStarted(fullTime.format(at)) };
+  if (end) return { label: shortTime(end), exact: t.stepFinished(fullTime.format(end), fullTime.format(at)) };
+  return { label: t.stepFrom(shortTime(at)), exact: t.stepStarted(fullTime.format(at)) };
+};
 function duration(ms) {
   const m = Math.floor(ms / 60000);
   return t.duration(Math.floor(m / 60), m % 60);
@@ -1384,7 +1402,8 @@ function renderDetail() {
 
 let historyFor = '';
 async function loadHistory(i) {
-  const want = `${i.n} ${i.agents.map((a) => a.lastAt).join()}`;
+  // An agent going quiet changes what its unfinished step says.
+  const want = `${i.n} ${i.agents.map((a) => `${a.lastAt}:${a.active}`).join()}`;
   if (historyFor === want) return;
   if (!historyFor.startsWith(`${i.n} `)) {
     showHistory(0, []);
@@ -1415,14 +1434,12 @@ function showHistory(total, entries, saved) {
   const items = [...entries].reverse().map((e) => {
     const k = `${e.at} ${e.text}`;
     seen.set(k, (seen.get(k) ?? 0) + 1);
-    return { ...e, key: `${k} ${seen.get(k)}` };
+    return { ...e, ...stepTime(e), key: `${k} ${seen.get(k)}` };
   }).reverse();
   const draw = (list, part) => keyed(list, part, (e) => e.key, () => el('li'), (li, e) => {
     const kind = Object.hasOwn(t.historyKind, e.kind) ? e.kind : 'other';
-    const day = new Date(e.at).toDateString() === new Date().toDateString() ? '' : `${monthDay.format(e.at)} `;
-    const exact = day + clock(e.at);
-    const when = el('span', 'when', time(e.at), el('span', 'sr', ` (${exact})`));
-    when.title = exact;
+    const when = el('span', 'when', el('span', 'num', e.label), el('span', 'sr', ` (${e.exact})`));
+    when.title = e.exact;
     const mine = icon(kind);
     li.replaceChildren(mine, el('span', '', el('span', 'sr', `${t.historyKind[kind]}: `), e.text), when);
     li.title = `${t.historyKind[kind]}${e.model ? ` / ${e.model}` : ''}`;
