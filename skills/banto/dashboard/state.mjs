@@ -141,18 +141,18 @@ export function stacksOf(items, prs) {
     .map((i) => [i.n, { at: place(i.n), of: place(i.n) + above(i.n), on: below.get(i.n) ?? null }]));
 }
 
-export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, readsComments = true, main = [], mainReading = false, pmContext = null, mainLimits = [], quota = null, now = Date.now() }) {
+export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, readsComments = true, main = [], mainReading = false, pmContext = null, mainLimits = [], showLimits = true, now = Date.now() }) {
   const sizeOf = (tokens) => (tokens ? { tokens, large: tokens >= CONTEXT_LARGE } : null);
   const isRoadmap = (i) => i.labels?.some((l) => l.name === 'roadmap');
   const roadmap = issues.find((i) => isRoadmap(i) && i.state === 'OPEN') ?? issues.find(isRoadmap);
   const stateById = new Map(issues.map((i) => [i.number, i.state]));
-  // With the display of usage limits off (quota null), an agent a limit stopped is told apart from no other.
+  // With the display of usage limits off (showLimits false), an agent a limit stopped is told apart from no other.
   const replies = [...agents, ...mainLimits];
   const agentList = agents.map((a) => {
     // A later agent on the same issue has taken over, so the quiet one is not reported.
     const replaced = agents.some((b) => b !== a && b.issue === a.issue && (b.spans?.[0]?.[0] ?? 0) > a.lastAt);
     const open = stateById.get(a.issue) === 'OPEN';
-    const limit = quota && a.limit;
+    const limit = showLimits && a.limit;
     const limited = !a.ended && !replaced && open && holds(limit, replies, now);
     // Once the limit is lifted, the wait for it does not count as being quiet.
     const quiet = now - Math.max(a.lastAt, limit?.resetsAt <= now ? limit.resetsAt : 0);
@@ -161,7 +161,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     const stalled = !a.ended && !limited && !active && quiet >= ACTIVE_MS && quiet < RECENT_MS && !replaced && open;
     return { ...a, replaced, active, stalled, limited };
   }).sort((a, b) => b.lastAt - a.lastAt);
-  const hits = quota ? limitHits(agentList, mainLimits, now) : [];
+  const hits = showLimits ? limitHits(agentList, mainLimits, now) : [];
 
   const open = prs.filter((p) => p.state === 'OPEN');
   const reviews = reviewsOf(comments, { reads: readsComments });
@@ -229,7 +229,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     issues: items,
     agents: shown.map(({ id, issue, model, lastAt, activity, stalled, limited, context }) => ({ id, issue, model, lastAt, activity, stalled, limited, context: sizeOf(context) })),
     limits: hits,
-    quota,
+    showLimits,
     next: nextSteps(items),
     alerts,
     pricesChecked: PRICES_CHECKED,

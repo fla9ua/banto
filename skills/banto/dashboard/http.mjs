@@ -73,7 +73,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
   const send = (res, event, data) => res.write(`event: ${event}\ndata: ${data}\n\n`);
 
   const targets = repos.map((path, id) => {
-    const collector = createCollector({ ...options, repo: path, readAgents, readMain, store, saves, countsMain, readsComments, showsLimits, home });
+    const collector = createCollector({ ...options, repo: path, readAgents, readMain, store, saves, countsMain, readsComments, showsLimits });
     const viewers = new Set();
     let last = null;
     const list = () => targets.map((t) => t.collector.name());

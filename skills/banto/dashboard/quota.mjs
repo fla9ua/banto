@@ -1,10 +1,5 @@
-// Usage limits: what is left (from the file limits.mjs saves) and which limit has stopped work (from the records).
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { FILE, parseStored, WINDOWS } from '../limits.mjs';
-import { LIFT_MARGIN_MS, LOW_LEFT, RECENT_MS } from './config.mjs';
-
-// ---------- A limit that was hit ----------
+// Usage limits: which one has stopped work, and until when (from the records).
+import { LIFT_MARGIN_MS, RECENT_MS } from './config.mjs';
 
 // The record's line for a response refused at a usage limit, or null. Other API errors (overload, sign-in,
 // network, brief throttling) are not one. Only the kind and the times are taken. The format is unofficial.
@@ -46,28 +41,4 @@ export function limitHits(agents, main, now) {
     hits.set(r.limit.type, hit);
   }
   return [...hits.values()];
-}
-
-// ---------- What is left ----------
-
-export function readStored(home) {
-  if (!home) return null;
-  try { return parseStored(readFileSync(join(home, FILE), 'utf8')); } catch { return null; }
-}
-
-// setup: 'none' (nothing has ever been saved), 'empty' (the status line runs, but no limits came) or 'ok'.
-// A value whose reset time has passed is not shown; missing and reset say why one is not.
-export function remainingOf(stored, now) {
-  if (!stored) return { setup: 'none', windows: [], missing: [], reset: [] };
-  const windows = WINDOWS.filter((name) => stored[name]?.resetsAt > now).map((kind) => {
-    const { used, resetsAt, at } = stored[kind];
-    const left = Math.floor(100 - used);
-    return { kind, left, low: left <= LOW_LEFT, resetsAt, at };
-  });
-  return {
-    setup: WINDOWS.some((name) => stored[name]) ? 'ok' : 'empty',
-    windows,
-    missing: WINDOWS.filter((name) => !stored[name]),
-    reset: WINDOWS.filter((name) => stored[name] && stored[name].resetsAt <= now),
-  };
 }

@@ -218,13 +218,6 @@ async function fakeRecords(dir, lang, history = false) {
   await writeFile(join(dir, 'project', 'session.jsonl'), main.map((r) => `${JSON.stringify(r)}\n`).join(''));
 }
 
-// What is left of the usage limits, as a status line would have saved it.
-async function fakeLimits(home) {
-  const window = (used, hours) => ({ used, resetsAt: now + hours * 3600_000, at: now - 60_000 });
-  await mkdir(home, { recursive: true });
-  await writeFile(join(home, 'limits.json'), JSON.stringify({ v: 1, seenAt: now, five_hour: window(38, 2), seven_day: window(59, 76) }));
-}
-
 // The full browser, not the headless shell, which always reports notifications as blocked. BROWSER=chrome uses an installed Chrome.
 // Opens the printed link, so that this browser can send.
 async function unlock(page, link) {
@@ -290,12 +283,10 @@ const browser = await chromium.launch({ channel: process.env.BROWSER || 'chromiu
 for (const lang of ['en', 'ja']) {
   const projectsDir = await mkdtemp(join(tmpdir(), 'banto-demo-'));
   await fakeRecords(projectsDir, lang);
-  await fakeLimits(join(projectsDir, 'home'));
   const { server, link: linkTo } = createDashboard({ repos: ['/work/recipes'], run: fakeRun(lang), projectsDir, home: join(projectsDir, 'home'), localMs: 500, githubMs: 800 });
   const url = `http://127.0.0.1:${await listen(server, port)}/`;
   const longDir = await mkdtemp(join(tmpdir(), 'banto-demo-'));
   await fakeRecords(longDir, lang, true);
-  await fakeLimits(join(longDir, 'home'));
   const long = createDashboard({ repos: ['/work/recipes'], run: fakeRun(lang, true), projectsDir: longDir, home: join(longDir, 'home'), saveDir: join(longDir, 'saved'), localMs: 500, githubMs: 800 }).server;
   const longUrl = `http://127.0.0.1:${await listen(long, port + 1)}/`;
   for (const scheme of ['light', 'dark']) {

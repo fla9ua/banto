@@ -47,7 +47,7 @@ export function notifyNew() {
   }
   // Said once, when the last limit is lifted (not when the display is turned off).
   const lifted = [...seenAlerts].some((k) => k.startsWith('limit:') && !keys.has(k));
-  if (lifted && state.quota && !state.limits.length && notifying()) show(t.limit.lifted, t.limit.liftedBody, 'lifted');
+  if (lifted && state.showLimits && !state.limits.length && notifying()) show(t.limit.lifted, t.limit.liftedBody, 'lifted');
   // Forget resolved alerts, but keep CI ones: one commit's failure is not announced twice.
   for (const k of seenAlerts) if (!k.startsWith('ci:') && !keys.has(k)) seenAlerts.delete(k);
 }
