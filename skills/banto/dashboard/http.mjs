@@ -159,7 +159,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     settings.update((data) => change(data, { key: name, value, repo: scope === 'repo' ? repo : null }));
   }
 
-  const server = createServer(async (req, res) => {
+  async function handle(req, res) {
     const headers = {
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
@@ -217,7 +217,12 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' });
     res.write('retry: 2000\n\n');
     target.watch(res);
-  });
+  }
+  // A failed request, such as one cut off halfway, must not end the server.
+  const server = createServer((req, res) => handle(req, res).catch(() => {
+    if (res.headersSent) res.destroy();
+    else res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'close' }).end('failed');
+  }));
 
   const collect = async (list) => {
     for (const target of list) await target.collect().catch(() => {});
