@@ -185,9 +185,9 @@ Conversation comments on issues and pull requests are read. Comments on lines of
 
 ## Keep usage low
 
-Every response rereads the whole conversation. The issues hold the state, so at each milestone ask the user to shorten yours (`/compact`, or `/clear` when no subagent runs).
+Every response rereads the whole conversation. The issues hold the state: when you stop, tick what is verified, write what is left in the issue, and keep the `roadmap` graph current. Then at each milestone ask the user to shorten yours (`/compact`, or `/clear` when no subagent runs).
 
-In a new conversation, after the [resuming steps](#comments-and-the-owners-decisions), read only the `roadmap` issue, the running subagents and their worktrees, and the open pull requests.
+In a new conversation, after the [resuming steps](#comments-and-the-owners-decisions), read only the `roadmap` issue, the open issues with what blocks them, the worktrees, and the open pull requests.
 
 Read `${CLAUDE_SKILL_DIR}/references/saving-usage.md` to choose a model, group issues or save usage.
 

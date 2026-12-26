@@ -12,6 +12,8 @@ One conversation that developed Banto itself (issue #35, 2026-12-27, at standard
 - Subagents started at about 40k tokens, and many grew to 150k-360k, mainly by reading large files whole.
 - An `opus` subagent sometimes cost several times a `sonnet` one for one issue.
 
+With the briefs below, `sonnet` subagents went from a median of about $1.6 and a largest conversation of 195k tokens (7 issues) to about $1.0 and 160k (3 issues). The issues differ in size, so take it as a direction only.
+
 These are one project's numbers, not a promise for another.
 
 ## Briefs
@@ -26,9 +28,15 @@ These are one project's numbers, not a promise for another.
 ## Your own conversation
 
 - At a milestone, write what matters into the issues first, then ask the user to shorten the conversation. You cannot do it yourself. `/compact` keeps the session, so running subagents and watches go on; `/clear` starts empty, so use it only when nothing is running.
-- In a new conversation read the `roadmap` issue, `git worktree list`, the open pull requests and the unanswered comments. A worktree without a pull request and without a running subagent is unfinished work: give it to a new one.
+- In a new conversation read the `roadmap` issue, the open issues and what blocks them (the command is below), `git worktree list`, the open pull requests and the unanswered comments (`comments.mjs watch --once` only reads). Where the graph in the `roadmap` differs from the dependencies on GitHub, trust GitHub and correct the graph.
+- A worktree without a pull request may still have a subagent in another conversation: the dashboard shows the ones that are running. If there is none, it is unfinished work: give it to a new subagent, once nothing blocks its issue.
 - Do not read closed issues, merged diffs or whole files to "catch up".
 - The dashboard shows the current size of your conversation and of each running subagent, and points out large ones.
+
+```bash
+gh api graphql -F owner=OWNER -F name=REPO -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){issues(states:OPEN,first:50){nodes{number title labels(first:9){nodes{name}} blockedBy(first:20){nodes{number state}}}}}}' \
+  --jq '.data.repository.issues.nodes[]|"#\(.number) \(.title) [\([.labels.nodes[].name]|join(","))] waits on: \([.blockedBy.nodes[]|select(.state=="OPEN").number]|map("#\(.)")|join(" "))"'
+```
 
 ## Models
 
