@@ -33,7 +33,8 @@ const ISSUE_BRANCH = /^issue-(\d+)(?:-|$)/;
 const PROBE_MS = 1000;
 const PORT_TRIES = 50;
 const VIEW_MS = 5 * 60_000; // how long the repository's address and visibility are trusted
-const IMPORT_MS = 60_000; // how often records are saved while no page is open
+const IMPORT_MS = 5 * 60_000; // how often records are saved while no page is open
+const LAST_SAVE_MS = 5000; // how long stopping may spend reading records once more
 
 // ---------- Judgements (pure functions) ----------
 
@@ -662,6 +663,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   let viewedAt = 0;
   let local = { worktrees: [], agents: [], error: null, records: null };
   let localBranches = [];
+  let prHeads = null; // branch names of pull requests, for saving before a page has asked GitHub
   const parents = new Set();
 
   // A repository counts as private unless GitHub says it is public.
@@ -674,6 +676,15 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     github.id = REPO_ID.test(view.id ?? '') ? view.id : null;
     github.url = /^https:\/\//.test(view.url) ? view.url : null;
     viewedAt = Date.now();
+  }
+
+  // The least that saving needs from GitHub: which repository this is, and its pull requests' branches
+  // (an agent's branch may be gone by now). What a page has already fetched is used instead.
+  async function identify() {
+    if (!github.id) await refreshView();
+    if (!github.id || prHeads || github.at !== null) return;
+    prHeads = await run('gh', ['pr', 'list', '--state', 'all', '--limit', '50', '--json', 'headRefName'], repo)
+      .then((s) => JSON.parse(s).map((p) => p.headRefName)).catch(() => null);
   }
 
   async function refreshGithub() {
@@ -711,7 +722,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
         if (issueOfBranch(w.branch) && !`${repo}/`.startsWith(`${parent}/`)) parents.add(`${parent.replace(/^\/private\//, '/')}/`);
       }
       const evidence = [repo, slashes(repo).replace(slashes(homedir()), '~'), github.name].filter(Boolean);
-      const branches = [...localBranches, ...all.map((w) => w.branch), ...github.prs.map((p) => p.headRefName)].filter(Boolean);
+      const branches = [...localBranches, ...all.map((w) => w.branch), ...github.prs.map((p) => p.headRefName), ...(prHeads ?? [])].filter(Boolean);
       const context = { worktrees: all, branches: [...new Set(branches)], evidence: [...evidence, ...parents], matched };
       let agents = await readAgents(context).catch(() => {
         context.records = 'unreadable';
@@ -753,7 +764,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
 
   const githubDelay = () => (github.remaining !== null && github.remaining < 500 ? 120_000 : 15_000);
 
-  return { refreshGithub, refreshLocal, snapshot, history, name, githubDelay, githubAt: () => github.at, identified: () => !!github.id };
+  return { refreshGithub, refreshLocal, snapshot, history, name, githubDelay, githubAt: () => github.at, identify };
 }
 
 // ---------- Serving ----------
@@ -840,11 +851,10 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     }
     // Records are deleted after a while, so they are saved even when nobody is looking.
     async function collect() {
-      if (wanted()) return;
-      if (!collector.identified()) await collector.refreshGithub();
+      await collector.identify();
       await collector.refreshLocal();
     }
-    return { collector, watch, collect };
+    return { collector, watch, collect, wanted };
   });
 
   const server = createServer(async (req, res) => {
@@ -877,14 +887,25 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     target.watch(res);
   });
 
+  const collect = async (list) => {
+    for (const target of list) await target.collect().catch(() => {});
+  };
+  // Once more before stopping: read what is new, then write everything still waiting.
+  async function finish() {
+    if (!store) return;
+    await Promise.race([collect(targets), new Promise((ok) => setTimeout(ok, LAST_SAVE_MS).unref())]);
+    store.flush();
+  }
+
   if (store) {
     let timer = null;
     let closed = false;
-    const collectAll = async () => {
-      for (const target of targets) await target.collect().catch(() => {});
-      if (!closed) timer = setTimeout(collectAll, importMs).unref();
+    // An open page reads the records itself.
+    const save = async () => {
+      await collect(targets.filter((target) => !target.wanted()));
+      if (!closed) timer = setTimeout(save, importMs).unref();
     };
-    server.once('listening', collectAll);
+    server.once('listening', save);
     server.once('close', () => {
       closed = true;
       clearTimeout(timer);
@@ -892,7 +913,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     });
   }
 
-  return { server, clients, flush: () => store?.flush() };
+  return { server, clients, finish };
 }
 
 export function listen(server, port) {
@@ -1058,10 +1079,8 @@ async function main(msg) {
     .catch((e) => { throw new Error(msg.failed(e.message)); });
   // Write what is still waiting before stopping.
   for (const [signal, number] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]]) {
-    process.once(signal, () => {
-      dashboard.flush();
-      process.exit(128 + number);
-    });
+    // A second signal ends it at once; writes are atomic, so nothing is left half done.
+    process.once(signal, () => dashboard.finish().finally(() => process.exit(128 + number)));
   }
   const url = `http://127.0.0.1:${actual}/`;
   console.log(`${msg.started(url)}\n${msg.repos}${repos.join(`\n${' '.repeat(columns(msg.repos))}`)}\n${saveDir ? msg.saving(saveDir) : msg.notSaving}\n${msg.stop}`);

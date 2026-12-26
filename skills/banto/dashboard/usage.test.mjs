@@ -191,8 +191,14 @@ test('records are saved without an open page, and only when a folder is given', 
   const root = await temp(t);
   const dir = join(root, 'saved');
   await records(join(root, 'projects'), ['agent-one']);
-  const off = createDashboard({ repo: '/nowhere', run: fakeRun(), projectsDir: join(root, 'projects') });
-  const on = createDashboard({ repo: '/nowhere', run: fakeRun(), projectsDir: join(root, 'projects'), saveDir: dir, importMs: 20 });
+  const asked = [];
+  const run = async (cmd, args) => {
+    asked.push(args.join(' '));
+    return fakeRun()(cmd, args);
+  };
+  const options = { repo: '/nowhere', projectsDir: join(root, 'projects'), importMs: 20 };
+  const off = createDashboard({ ...options, run: fakeRun() });
+  const on = createDashboard({ ...options, run, saveDir: dir });
   await listen(off.server, 0);
   await assert.rejects(readdir(dir));
   await listen(on.server, 0);
@@ -211,6 +217,22 @@ test('records are saved without an open page, and only when a folder is given', 
   // An agent that appears later is picked up too.
   await records(join(root, 'projects'), ['agent-two']);
   await until(2);
+  // GitHub is asked only which repository this is and for its branches, once.
+  assert.deepEqual(asked.filter((a) => !/^(worktree|for-each-ref|-C|--no-optional)/.test(a)).map((a) => a.split(' ').slice(0, 2).join(' ')), ['repo view', 'pr list']);
+
+  // The records go while no page is open: a later start still has the totals.
+  await rm(join(root, 'projects'), { recursive: true });
+  const { totals } = (await collect({ projectsDir: join(root, 'projects'), store: open(dir) })).snapshot();
+  assert.equal(totals.models.reduce((sum, m) => sum + m.output, 0), 3000);
+});
+
+test('stopping reads the records once more', async (t) => {
+  const root = await temp(t);
+  const dir = join(root, 'saved');
+  const dashboard = createDashboard({ repo: '/nowhere', run: fakeRun(), projectsDir: join(root, 'projects'), saveDir: dir });
+  await records(join(root, 'projects'), ['agent-one']);
+  await dashboard.finish();
+  assert.equal((await saved(dir)).length, 1);
 });
 
 test('two writers at once, one killed, leave only whole files', { timeout: 60_000 }, async (t) => {
