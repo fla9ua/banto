@@ -100,6 +100,13 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 .facts dt { font-size: 12px; color: var(--muted); }
 .facts dd { margin: 0; }
 .bars li { padding: 4px 0; }
+.split { width: 100%; border-collapse: collapse; }
+.split th, .split td { padding: 3px 0 3px 8px; text-align: right; vertical-align: top; overflow-wrap: anywhere; }
+.split th:first-child, .split td:first-child { padding-left: 0; text-align: left; font-weight: normal; }
+.split thead th { font-size: 12px; font-weight: normal; color: var(--muted); }
+.split td .note { display: block; }
+.split tbody tr { border-top: 1px solid var(--line); }
+.split tr.all { font-weight: 600; }
 .bar { display: block; height: 8px; background: var(--sunken); margin-top: 3px; }
 .bar span { display: block; height: 100%; background: var(--working); }
 .enter { animation: enter .7s ease-out; }
@@ -424,7 +431,11 @@ const MESSAGES = {
     noAgents: 'No agents are running.',
     recent: 'Recent activity',
     noActivity: 'No activity yet.',
-    totalsTitle: 'Agent usage (total)',
+    totalsTitle: 'Usage (total)',
+    who: { agents: 'Agents', pm: 'PM (estimate)', all: 'Total' },
+    byModel: { agents: 'Agents by model', pm: 'PM by model' },
+    pmReading: 'Reading',
+    pmNote: 'PM is the main conversation of runs that launched agents for this repository, and is an estimate: each response goes to the repository of the Issue agent the conversation last launched, told or heard from (before the first one, to that first one), so other talk may be included. Its time runs alongside the agents’, so the two times are not added. Amounts on issues are agents only.',
     detail: 'Issue details',
     close: 'Close',
     historyTitle: 'Agent history',
@@ -466,7 +477,7 @@ const MESSAGES = {
     stuck: (n) => `#${n} may be stuck`,
     stuckNote: 'No new records for over 10 minutes. A long command may be running.',
     unknownModel: 'Unknown model',
-    totalsNote: 'Covers only agents tied to issues in this repository, not the main conversation. Gaps over 10 minutes are left out, and parallel work counts once.',
+    totalsNote: 'Agents are those tied to issues in this repository. Gaps over 10 minutes are left out, and parallel work counts once.',
     noRecords: 'No records',
     unavailable: 'Unavailable',
     records: {
@@ -552,7 +563,7 @@ const MESSAGES = {
     shareInclude: 'Choose what to include',
     shareRepo: 'Repository name',
     shareTitles: 'Titles of issues in progress',
-    shareCost: 'Estimated cost',
+    shareCost: 'Estimated cost (agents only)',
     shareLink: 'Link to Banto',
     shareTextLabel: 'Text',
     shareRewrites: 'Changing the first three choices rewrites it.',
@@ -579,7 +590,7 @@ const MESSAGES = {
       agents: (n) => plural(n, 'agent working', 'agents working'),
       time: 'time spent',
       duration: (h, m) => (h ? `${h}h ${m}m` : m ? `${m}m` : '<1m'),
-      cost: 'estimate at API list prices',
+      cost: 'agents only, list-price estimate',
       partly: 'unknown prices not included',
       more: (n) => `+${n} more`,
       alt: (done, total, running) => `${done} of ${total} issues done, ${running} ${plural(running, 'agent', 'agents')} working`,
@@ -592,7 +603,7 @@ const MESSAGES = {
               : `${done} of ${total} issues done.`}`,
       running: (n) => `${n} ${plural(n, 'agent is', 'agents are')} working now.`,
       working: (list) => `In progress: ${list}.`,
-      spent: (amount, partly) => `About ${amount} so far (estimate at API list prices${partly ? ', unknown prices not included' : ''}).`,
+      spent: (amount, partly) => `Agents cost about ${amount} so far (estimate at API list prices${partly ? ', unknown prices not included' : ''}).`,
     },
   },
   // ja:start
@@ -623,7 +634,11 @@ const MESSAGES = {
     noAgents: '動いている担当はいません。',
     recent: '最近の動き',
     noActivity: 'まだ動きはありません。',
-    totalsTitle: '担当の使用量(合計)',
+    totalsTitle: '使用量(合計)',
+    who: { agents: '担当', pm: 'PM本体(推定)', all: '合計' },
+    byModel: { agents: '担当のモデル別', pm: 'PM本体のモデル別' },
+    pmReading: '読み込み中',
+    pmNote: 'PM本体は、このリポジトリの担当を起動した会話の分で、推定です。応答ごとに、直前に起動・指示・報告があったIssueの担当のリポジトリへ割り振ります(最初の担当より前は、その担当へ)。そのため、関係のない話も混ざります。時間は担当の時間と重なるので、足し合わせません。Issueごとの金額は担当の分だけです。',
     detail: 'Issueの詳細',
     close: '閉じる',
     historyTitle: '担当の作業履歴',
@@ -665,7 +680,7 @@ const MESSAGES = {
     stuck: (n) => `#${n} 止まっているかもしれません`,
     stuckNote: '10分以上、記録が増えていません。長いコマンドの実行中かもしれません。',
     unknownModel: 'モデル不明',
-    totalsNote: 'このリポジトリのIssueに結び付いた担当の記録だけです(PM本体の分は含みません)。時間は10分以上記録がない間を除き、並行した分の重なりは1回だけ数えます。',
+    totalsNote: '担当は、このリポジトリのIssueに結び付いた記録です。時間は10分以上記録がない間を除き、並行した分の重なりは1回だけ数えます。',
     noRecords: '記録なし',
     unavailable: '表示できません',
     records: {
@@ -747,7 +762,7 @@ const MESSAGES = {
     shareInclude: '含めるものを選ぶ',
     shareRepo: 'リポジトリ名',
     shareTitles: '作業中のIssueの題名',
-    shareCost: '金額の目安',
+    shareCost: '金額の目安(担当の分)',
     shareLink: 'Bantoへのリンク',
     shareTextLabel: '文',
     shareRewrites: '最初の3つを変えると、文は作り直されます。',
@@ -774,7 +789,7 @@ const MESSAGES = {
       agents: () => '担当が作業中',
       time: '所要時間',
       duration: (h, m) => (h ? `${h}時間${m}分` : m ? `${m}分` : '1分未満'),
-      cost: 'API標準料金換算の目安',
+      cost: '担当分の金額の目安',
       partly: '単価が不明な分を除く',
       more: (n) => `ほか${n}件`,
       alt: (done, total, running) => `Issue ${total}件中${done}件が完了、担当${running}人が作業中`,
@@ -787,7 +802,7 @@ const MESSAGES = {
               : `Issue ${total}件中${done}件が完了。`}`,
       running: (n) => `担当${n}人が作業中です。`,
       working: (list) => `作業中: ${list}。`,
-      spent: (amount, partly) => `ここまで約${amount}(API標準料金換算の目安${partly ? '、単価が不明な分を除く' : ''})。`,
+      spent: (amount, partly) => `担当の分はここまで約${amount}(API標準料金換算の目安${partly ? '、単価が不明な分を除く' : ''})。`,
     },
   },
   // ja:end
@@ -957,6 +972,27 @@ function bars(models) {
     bar.setAttribute('aria-hidden', 'true');
     return el('li', '', el('span', 'model', el('span', '', m.model), el('strong', 'num', costText(m.cost))), bar);
   }));
+}
+// Agents, the product manager, and both. Their times overlap, so there is no total time.
+function split(sum, pm, reading) {
+  const known = [sum, pm].filter((u) => u && u.cost !== null);
+  const all = sum || pm ? { cost: known.length ? known.reduce((total, u) => total + u.cost, 0) : null, unpriced: [sum, pm].some((u) => u?.unpriced) } : null;
+  const row = (who, u, time, none) => {
+    const head = el('th', '', t.who[who]);
+    head.scope = 'row';
+    return el('tr', who, head,
+      el('td', 'num', u ? costText(u.cost, false) : none, u?.unpriced && u.cost !== null ? el('span', 'note muted', t.partly) : null),
+      el('td', 'num', time && u ? duration(u.activeMs) : ''));
+  };
+  const columns = ['', t.costRow, t.timeSpent].map((label) => {
+    const th = el(label ? 'th' : 'td', '', label);
+    if (label) th.scope = 'col';
+    return th;
+  });
+  return el('table', 'split', el('thead', '', el('tr', '', ...columns)), el('tbody', '',
+    row('agents', sum, true, noRecords()),
+    row('pm', pm, true, reading ? t.pmReading : noRecords()),
+    row('all', all, false, noRecords())));
 }
 const bigFact = (label, value, extra) => el('div', '', el('dt', '', label),
   el('dd', '', el('strong', /\d/.test(value) ? 'big num' : 'big words', value), extra));
@@ -1493,16 +1529,16 @@ function renderSide() {
 
   $('saveFailed').hidden = !state.saveFailed;
   $('saveFailed').textContent = state.saveFailed ? t.saveFailed : '';
-  const sum = state.totals;
-  swap($('totals'), [sum, state.records], () => (sum ? [
-    el('dl', 'facts two',
-      bigFact(t.costRow, costText(sum.cost, false), sum.unpriced && sum.cost !== null ? el('span', 'note muted', t.partly) : null),
-      bigFact(t.timeSpent, duration(sum.activeMs))),
-    bars(sum.models),
+  const { totals: sum, pm } = state;
+  swap($('totals'), [sum, pm, state.pmReading, state.records], () => (sum || pm ? [
+    split(sum, pm, state.pmReading),
+    ...(sum ? [el('p', 'note muted', t.byModel.agents), bars(sum.models)] : []),
   ] : [el('p', 'muted', noRecords())]));
-  $('totalsMore').hidden = !sum;
-  swap($('totalsDetail'), [sum?.models, state.pricesChecked], () => (sum
-    ? [tokens(sum.models), costNote(), el('p', 'note muted', t.totalsNote)] : []));
+  $('totalsMore').hidden = !sum && !pm;
+  swap($('totalsDetail'), [sum?.models, pm?.models, state.pricesChecked], () => (sum || pm ? [
+    ...[['agents', sum], ['pm', pm]].flatMap(([who, u]) => (u ? [el('p', 'note muted', t.byModel[who]), tokens(u.models)] : [])),
+    costNote(), el('p', 'note muted', t.totalsNote), el('p', 'note muted', t.pmNote),
+  ] : []));
 
   $('decisionsBox').hidden = !state.decisions.length;
   drawRecords($('decisions'), state.decisions.slice(0, DECISIONS_SHOWN), true);

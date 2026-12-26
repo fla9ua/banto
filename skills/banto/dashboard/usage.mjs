@@ -1,5 +1,6 @@
 // Keeps the numbers of each agent (tokens, amounts, time) after Claude Code has deleted its record.
-// One small JSON file per agent and repository. Nothing else from a record is ever written.
+// One small JSON file per agent and repository, and one per main conversation and repository
+// ("pm-" in front, so that an older version leaves it alone). Nothing else from a record is ever written.
 import { createHash, randomBytes } from 'node:crypto';
 import {
   closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync,
@@ -10,8 +11,8 @@ const VERSION = 1;
 const WRITE_EVERY_MS = 30_000; // at most one write per agent in this time, except when it has ended
 const MAX_BYTES = 16 * 1024 * 1024;
 const STALE_TEMP_MS = 3600_000;
-const NAME = /^[0-9a-f]{32}-[0-9a-f]{16}\.json$/;
-const TEMP = /^\.[0-9a-f]{32}-[0-9a-f]{16}\.json\.\d+-[0-9a-f]+\.tmp$/;
+const NAME = /^(?:pm-)?[0-9a-f]{32}-[0-9a-f]{16}\.json$/;
+const TEMP = /^\.(?:pm-)?[0-9a-f]{32}-[0-9a-f]{16}\.json\.\d+-[0-9a-f]+\.tmp$/;
 const AGENT = /^[0-9a-f]{32}$/;
 const RESPONSE = /^[0-9a-f]{20}$/;
 const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
@@ -21,6 +22,30 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const COUNTS = ['input', 'output', 'cacheRead', 'cacheWrite', 'cacheWrite1h'];
 
 const hash = (text, length) => createHash('sha256').update(text).digest('hex').slice(0, length);
+
+export const agentKey = (id) => hash(id, 32);
+
+const count = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+
+// Adds the usage of one line of a record to the responses seen so far.
+export function addUsage(responses, message, model) {
+  // One response spans several lines, so keep the larger value per id.
+  const u = message.usage;
+  const old = responses.get(message.id);
+  const oneHour = count(u.cache_creation?.ephemeral_1h_input_tokens);
+  const written = Math.max(count(u.cache_creation_input_tokens), oneHour + count(u.cache_creation?.ephemeral_5m_input_tokens));
+  responses.set(message.id, {
+    model,
+    input: Math.max(old?.input ?? 0, count(u.input_tokens)),
+    output: Math.max(old?.output ?? 0, count(u.output_tokens)),
+    cacheRead: Math.max(old?.cacheRead ?? 0, count(u.cache_read_input_tokens)),
+    cacheWrite: Math.max(old?.cacheWrite ?? 0, written),
+    cacheWrite1h: Math.max(old?.cacheWrite1h ?? 0, oneHour),
+    fast: old?.fast || u.speed === 'fast',
+    us: old?.us || u.inference_geo === 'us',
+    searches: Math.max(old?.searches ?? 0, count(u.server_tool_use?.web_search_requests)),
+  });
+}
 
 export function mergeSpans(spans) {
   const merged = [];
@@ -33,7 +58,7 @@ export function mergeSpans(spans) {
 }
 
 // The only way anything reaches the disk: each field is picked and checked here.
-export function toFile({ agent, repo, repoId, issue, spans, usage }) {
+export function toFile({ agent, session, repo, repoId, issue, spans, usage }) {
   const models = new Map();
   for (const [key, row] of [...usage].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     const model = MODEL.test(row.model) ? row.model : 'unknown';
@@ -42,7 +67,7 @@ export function toFile({ agent, repo, repoId, issue, spans, usage }) {
   }
   const merged = mergeSpans(spans);
   return {
-    v: VERSION, agent, repo: REPO.test(repo) ? repo : null, repoId, issue,
+    v: VERSION, ...(session ? { session } : { agent }), repo: REPO.test(repo) ? repo : null, repoId, ...(!session && { issue }),
     from: merged[0]?.[0] ?? null, to: merged.at(-1)?.[1] ?? null, spans: merged,
     models: Object.fromEntries([...models].sort((a, b) => (a[0] < b[0] ? -1 : 1))),
   };
@@ -55,8 +80,9 @@ export function fromFile(text) {
   try {
     const file = JSON.parse(text);
     if (Number.isInteger(file?.v) && file.v !== VERSION) return { other: true };
-    const { v, agent, repo, repoId, issue, spans, models } = file;
-    const valid = v === VERSION && AGENT.test(agent) && REPO_ID.test(repoId) && Number.isInteger(issue) && issue > 0 &&
+    const { v, agent, session, repo, repoId, issue, spans, models } = file;
+    const whose = session === undefined ? AGENT.test(agent) && Number.isInteger(issue) && issue > 0 : AGENT.test(session);
+    const valid = v === VERSION && whose && REPO_ID.test(repoId) &&
       spans.every(([from, to]) => amount(from) && amount(to) && from <= to);
     if (!valid) return { broken: true };
     const usage = new Map();
@@ -67,7 +93,7 @@ export function fromFile(text) {
         usage.set(key, { model, input, output, cacheRead, cacheWrite, cacheWrite1h, fast: !!fast, us: !!us, searches, cost, checked });
       }
     }
-    return { data: { agent, repo, repoId, issue, spans, usage } };
+    return { data: { ...(session === undefined ? { agent, issue } : { session }), repo, repoId, spans, usage } };
   } catch {
     return { broken: true };
   }
@@ -162,10 +188,10 @@ export function createUsageStore(dir, { priceOf, checked, everyMs = WRITE_EVERY_
     }
   }
 
-  const fileName = (agent, repoId) => `${agent}-${hash(repoId, 16)}.json`;
+  const fileName = (data, repoId) => `${data.session ? `pm-${data.session}` : data.agent}-${hash(repoId, 16)}.json`;
 
-  // All saved files of one repository, by file name.
-  function load(repoId) {
+  // All saved files of one kind for one repository, by file name.
+  function load(repoId, kind) {
     let names = [];
     try {
       names = readdirSync(dir);
@@ -182,43 +208,55 @@ export function createUsageStore(dir, { priceOf, checked, everyMs = WRITE_EVERY_
           if (now() - statSync(join(dir, name)).mtimeMs > STALE_TEMP_MS) unlinkSync(join(dir, name));
         } catch { /* gone or not ours to remove */ }
       }
-      if (!NAME.test(name)) continue;
+      if (!NAME.test(name) || name.startsWith('pm-') !== (kind === 'session')) continue;
       const data = read(name)?.data;
-      if (data?.repoId === repoId && name === fileName(data.agent, repoId)) saved.set(name, data);
+      if (data?.repoId === repoId && name === fileName(data, repoId)) saved.set(name, data);
     }
     return saved;
   }
 
-  // Merges the agents read from records with the saved ones, and saves what is new.
-  // An agent with a record keeps its history and activity; one without is made from its file.
-  function combine({ repo, repoId }, agents) {
-    const saved = load(repoId);
-    const found = agents.map((a) => {
-      const agent = hash(a.id, 32);
-      const name = fileName(agent, repoId);
+  // Merges what was read from records with what was saved, and saves what is new. kind says whose
+  // numbers these are: an 'agent', or a main conversation ('session'). Returns the merged items and
+  // the saved data that no record stands for any more.
+  function sync({ repo, repoId }, kind, items) {
+    const saved = load(repoId, kind);
+    const found = items.map((item) => {
+      const id = agentKey(item.id);
+      const name = fileName({ [kind]: id }, repoId);
       const old = saved.get(name);
       saved.delete(name);
-      const signature = [a.issue, repo, a.lastAt, a.usage.size, a.spans.length, a.spans.at(-1)?.[1], files.get(name)?.stamp].join();
+      const signature = [item.issue, repo, item.lastAt, item.usage.size, item.spans.length, item.spans.at(-1)?.[1], files.get(name)?.stamp].join();
       let data = combined.get(name)?.signature === signature ? combined.get(name).data : null;
       if (!data) {
-        const usage = new Map([...a.usage].map(([id, row]) => [hash(id, 20), row]));
+        const usage = new Map([...item.usage].map(([response, row]) => [hash(response, 20), row]));
         const base = pending.has(name) ? merge(old, pending.get(name)) : old;
-        data = merge(base, { agent, repo, repoId, issue: a.issue, spans: a.spans, usage });
+        data = merge(base, { [kind]: id, repo, repoId, issue: item.issue, spans: item.spans, usage });
         combined.set(name, { signature, data });
         if (data.spans.length || data.usage.size) pending.set(name, data);
       }
-      if (pending.has(name) && (a.ended || !written.has(name) || now() - written.get(name) >= everyMs)) write(name);
-      return { ...a, spans: data.spans, usage: data.usage };
+      if (pending.has(name) && (item.ended || !written.has(name) || now() - written.get(name) >= everyMs)) write(name);
+      return { ...item, spans: data.spans, usage: data.usage };
     });
-    const gone = [...saved.values()].map((data) => ({
+    return { found, gone: [...saved.values()] };
+  }
+
+  // An agent with a record keeps its history and activity; one without is made from its file.
+  function combine(repo, agents) {
+    const { found, gone } = sync(repo, 'agent', agents);
+    return [...found, ...gone.map((data) => ({
       id: `saved-${data.agent}`, issue: data.issue, model: null, activity: null, history: [], ended: true, saved: true,
       lastAt: data.spans.at(-1)?.[1] ?? 0, spans: data.spans, usage: data.usage,
-    }));
-    return [...found, ...gone];
+    }))];
+  }
+
+  function combineMain(repo, conversations) {
+    const { found, gone } = sync(repo, 'session', conversations);
+    return [...found, ...gone.map((data) => ({ id: `saved-${data.session}`, spans: data.spans, usage: data.usage }))];
   }
 
   return {
     combine,
+    combineMain,
     flush: () => { for (const name of [...pending.keys()]) write(name); },
     failed: () => readFailed || writeFailed,
   };

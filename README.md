@@ -35,12 +35,12 @@ Further down are the agents' steps, newest first, each with the time it finished
 </picture>
 </p>
 
-For the whole repository, you can see the time and estimated cost, with cost and tokens per model. Amounts are estimates at API list prices, not your bill, and do not include the main conversation.
+For the whole repository, you can see the time and estimated cost, with cost and tokens per model. Amounts are estimates at API list prices, not your bill, and the share of the main conversation (PM) is shown apart from the agents', as an estimate. [How it is estimated](#the-main-conversations-share).
 
 <p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/cost-en-dark.png">
-  <img width="312" alt="Total estimated cost and time, with cost and tokens for two models" src="docs/images/cost-en-light.png">
+  <img width="312" alt="Estimated cost and time of the agents and of the PM, their total cost, and cost and tokens per model" src="docs/images/cost-en-light.png">
 </picture>
 </p>
 
@@ -146,6 +146,7 @@ If Banto helps you, a star on GitHub or a shared progress picture helps other pe
 The dashboard reads:
 
 - Claude Code's subagent records (`~/.claude/projects/*/*/subagents/`, or under `CLAUDE_CONFIG_DIR`). It opens the start of every one, including those of other projects, to find the ones about yours. The page gets model names, times, token counts, tool names, file names and the short descriptions of commands, not the conversation.
+- The records of main conversations that ran subagents (`<conversation>.jsonl` beside `subagents/`), including those of other projects, to count the [PM's share](#the-main-conversations-share). Only the lines about responses and about agents starting and reporting are looked at; numbers and ids are kept, and no text of the conversation is kept, shown or saved.
 - Issues, pull requests and repository visibility, through `gh`. The page shows the text of each issue's checklist items; shared pictures and text never include it.
 - Comments on issues and pull requests (those changed in the last 90 days), through `gh`, to show questions, your answers and the replies. They are kept in memory only, shown as short lines of plain text, and never included in shared pictures or text.
 - Worktrees, branches, the latest commits and the number of uncommitted files, through `git`
@@ -154,11 +155,23 @@ It listens on `127.0.0.1` only, never writes to GitHub or your repository (comme
 
 This is about the dashboard. The work itself runs in Claude Code, which sends what Claude reads to the model as usual.
 
+## The main conversation's share
+
+The main conversation is the PM: it delegates and reviews, and it can cost as much as the agents. The right column shows **Agents**, **PM (estimate)** and **Total**.
+
+- Only conversations that launched an agent for an Issue of this repository count.
+- One conversation may work on several repositories. Each response goes to the repository of the Issue agent that the conversation last launched, sent a message to, or got a report from; responses before the first agent go to that one. So each response counts for one repository at most, and past amounts do not move as the conversation goes on.
+- An Issue agent is one whose brief names an `issue-NUMBER` branch.
+- It is an **estimate**: talk that has nothing to do with the repository may be included, and work on it without an agent may go elsewhere.
+- Responses already in an agent's numbers, or repeated in a resumed or forked conversation, count once.
+- Its time runs alongside the agents' time, so the two are not added up.
+- Amounts on issues, and in the shared picture and text, are **agents only**.
+
 ## Saved numbers
 
-Claude Code [deletes old records](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically), after 30 days by default. So that time and cost do not disappear with them, the dashboard saves the numbers of every agent tied to an issue.
+Claude Code [deletes old records](https://code.claude.com/docs/en/claude-directory#cleaned-up-automatically), after 30 days by default. So that time and cost do not disappear with them, the dashboard saves the numbers of every agent tied to an issue, and of the PM's share.
 
-- **What**: one small JSON file per agent and repository: the repository's name and GitHub id, the issue number, the times of work, and for each response a hashed identifier, the model, token counts, the estimated amount and the date of the price list. Never the conversation, prompts, commands, descriptions, file names, paths, branch names or email addresses.
+- **What**: one small JSON file per agent and repository, and one (`pm-…`) per main conversation and repository: the repository's name and GitHub id, the issue number (for agents), a hashed identifier of the agent or conversation, the times of work, and for each response a hashed identifier, the model, token counts, the estimated amount and the date of the price list. Never the conversation, prompts, commands, descriptions, file names, paths, branch names or email addresses.
 - **Where**: `~/.banto/usage/`. Change it with `--save-dir DIR` or the `BANTO_SAVE_DIR` environment variable. Only you can read the folder and files that Banto creates (modes 0700 and 0600; Windows does not apply these, so there the folder's own permissions count).
 - **When**: only while the dashboard runs. Records that still exist are taken in when it starts; after that they are read every few seconds with a page open, about every 5 minutes without one, and once more when you stop it. **Run it once before they are deleted** to keep past work. Work whose record is deleted before the dashboard ever sees it is lost.
 - **Amounts** keep the price in the list on the day Banto first saved them; a later price change does not alter saved work. Work imported later is priced on the day of the import.
@@ -169,7 +182,7 @@ Claude Code [deletes old records](https://code.claude.com/docs/en/claude-directo
 ## Limitations
 
 - Claude Code's session records are **not an official format**. A Claude Code update can stop the agent view from working, and **no support or fix is promised**. Issues and pull requests keep updating.
-- Costs are **estimates** from API list prices (checked 2026-12-26), not your bill and not what a subscription charges. They cover only subagents tied to an issue, not the main conversation. Models not in the price table show "Price unknown".
+- Costs are **estimates** from API list prices (checked 2026-12-26), not your bill and not what a subscription charges. They cover subagents tied to an issue and an estimated [share of the main conversation](#the-main-conversations-share). Models not in the price table show "Price unknown".
 - Several subagents run at once, so you **use much more of your plan or API budget** than in a single conversation.
 - The screen is built from GitHub, git, Claude Code's records and [the saved numbers](#saved-numbers). Claude Code deletes records after 30 days by default, and the work history goes with them; raise `cleanupPeriodDays` in Claude Code's settings to keep it longer.
 - The dashboard loads up to 200 issues and 50 pull requests, and ties an agent to an issue through the branch name `issue-NUMBER-name`.
