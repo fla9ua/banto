@@ -62,7 +62,7 @@ if (post) {
   const n = Number(/issues\\/(\\d+)\\/comments/.exec(a)[1]);
   const done = () => out({ id: 900, issue_url: 'https://api.github.com/repos/me/fake/issues/' + n, html_url: 'https://github.com/me/fake/issues/' + n + '#issuecomment-900',
     user: { login: read('login', 'me') }, body: JSON.parse(input).body, created_at: new Date().toISOString() });
-  if (mode === 'slow') setTimeout(done, 1500); else done();
+  if (mode === 'slow') setTimeout(done, 1500); else if (mode === 'stuck') setTimeout(done, 8000); else done();
 } else if (a.startsWith('api user')) out(read('login', 'me') + '\\n');
 else if (a.startsWith('repo view')) out({ id: 'R_fake', nameWithOwner: 'me/fake', url: 'https://github.com/me/fake', visibility: 'PRIVATE' });
 else if (a.startsWith('issue list')) out([{ number: 4, title: 'Open', state: 'OPEN', labels: [], blockedBy: { nodes: [] }, body: '', url: 'https://github.com/me/fake/issues/4' },
@@ -113,7 +113,7 @@ async function start(t, options = {}) {
   });
 
   const until = async (test) => {
-    for (let i = 0; i < 250; i++) {
+    for (let i = 0; i < 1000; i++) {
       if (state && test(state)) return state;
       await new Promise((ok) => setTimeout(ok, 20));
     }
@@ -182,8 +182,8 @@ test('the same request sent again, even while the first is under way, posts once
 });
 
 test('failures say whether it was posted, and nothing is tried again', { skip, timeout: 30_000 }, async (t) => {
-  const d = await start(t, { postMs: 700 });
-  for (const [mode, status, error] of [['401', 502, 'auth'], ['403', 502, 'forbidden'], ['404', 502, 'notfound'], ['slow', 502, 'unsure']]) {
+  const d = await start(t, { postMs: 4000 });
+  for (const [mode, status, error] of [['401', 502, 'auth'], ['403', 502, 'forbidden'], ['404', 502, 'notfound'], ['stuck', 502, 'unsure']]) {
     await d.say('mode', mode);
     const before = (await d.posts()).length;
     const value = word();
