@@ -41,9 +41,32 @@ const AGENTS = [
   [2, 'claude-sonnet-5-6', 14, 260, true, 18, ['Run the CI workflow', 'CIを実行']],
   [3, 'claude-opus-5-6', 22, 225, true, 34, ['Run the model tests', 'データ構造のテストを実行']],
   [4, 'claude-sonnet-5-6', 31, 140, true, 41, ['Test saving and loading', '保存と読み込みを確認']],
-  [5, 'claude-sonnet-5-6', 27, 9, true, 38, ['Open the pull request', 'プルリクエストを作成']],
+  [5, 'claude-sonnet-5-6', 33, 0, false, 38, null], // its steps are SEARCH_STEPS
   [6, 'claude-opus-5-6', 33, 0, false, 46, ['Test importing sample pages', '見本ページの取り込みを確認']],
   [7, 'claude-sonnet-5-6', 18, 1, false, 21, ['Check that quantities add up', '分量の合算を確認']],
+];
+// The history of issue #5: tool, and a command's description (English, Japanese) or a file name.
+const SEARCH_STEPS = [
+  ['Bash', ['Read the issue and its criteria', 'Issueと完了条件を読む']],
+  ['Read', 'recipe.ts'],
+  ['Grep', null],
+  ['Write', 'search.ts'],
+  ['Write', 'search.test.ts'],
+  ['Bash', ['Run tests: 2 failing', 'テストを実行: 2件失敗']],
+  ['Read', 'normalize.ts'],
+  ['Edit', 'normalize.ts'],
+  ['Bash', ['Run tests again: all pass', 'テストを再実行: すべて成功']],
+  ['Bash', ['Check the types and lint', '型とlintを確認']],
+  ['Bash', ['Commit and push the branch', 'コミットしてブランチをpush']],
+  ['Bash', ['Open the pull request', 'プルリクエストを作成']],
+];
+// The acceptance criteria of issue #5 (the others show only their count).
+const SEARCH_CRITERIA = [
+  ['One ingredient lists the matching recipes', '材料を1つ入れると、合うレシピが並ぶ'],
+  ['Other spellings and synonyms also match', '表記ゆれや別の呼び方でも見つかる'],
+  ['More ingredients narrow the results', '材料を足すと、結果が絞り込まれる'],
+  ['500 recipes are searched within a second', '500件のレシピを1秒以内に検索できる'],
+  ['Works with a keyboard and a screen reader', 'キーボードと読み上げで使える'],
 ];
 
 function fakeRun(lang) {
@@ -56,7 +79,7 @@ function fakeRun(lang) {
     stateReason: state === 'done' ? 'COMPLETED' : '',
     closedAt: state === 'done' ? iso(300 - number * 40) : null,
     labels: state === 'roadmap' ? [{ name: 'roadmap' }] : state === 'owner' ? [{ name: 'needs-owner' }] : [],
-    body: Array.from({ length: 5 }, (_, i) => `- [${i < checked ? 'x' : ' '}] ${i}`).join('\n'),
+    body: Array.from({ length: 5 }, (_, i) => `- [${i < checked ? 'x' : ' '}] ${number === 5 ? SEARCH_CRITERIA[i][k] : i}`).join('\n'),
     blockedBy: { nodes: blocked.map((n) => ({ number: n, state: 'OPEN' })), totalCount: blocked.length },
   }));
   const merged = [2, 3, 4].map((issue, i) => ({
@@ -88,20 +111,52 @@ async function fakeRecords(dir, lang) {
   await mkdir(subagents, { recursive: true });
   for (const [issue, model, length, ago, ended, k, activity] of AGENTS) {
     const rows = [{ type: 'user', timestamp: iso(ago + length), message: { content: `${BRANCHES[issue]} in example/recipes` } }];
-    for (let m = ago + length; m > ago; m -= 8) rows.push({ type: 'progress', timestamp: iso(m) });
-    rows.push({
-      type: 'assistant', timestamp: iso(ago),
-      message: {
-        id: `m${issue}`, model, stop_reason: ended ? 'end_turn' : 'tool_use',
-        usage: { input_tokens: k * 90, output_tokens: k * 1000, cache_read_input_tokens: k * 52_000, cache_creation_input_tokens: k * 6000 },
-        content: [{ type: 'tool_use', name: 'Bash', input: { description: activity[lang === 'ja' ? 1 : 0] } }],
-      },
+    const say = (text) => (Array.isArray(text) ? text[lang === 'ja' ? 1 : 0] : text);
+    const call = (name, what) => ({ type: 'tool_use', name, input: name === 'Bash' ? { description: say(what) } : what ? { file_path: what } : {} });
+    const steps = activity ? [['Bash', activity]] : SEARCH_STEPS;
+    if (activity) for (let m = ago + length; m > ago; m -= 8) rows.push({ type: 'progress', timestamp: iso(m) });
+    steps.forEach(([name, what], i) => {
+      const last = i === steps.length - 1;
+      rows.push({
+        type: 'assistant', timestamp: iso(last ? ago : ago + length - ((i + 1) * length) / steps.length),
+        message: {
+          id: `m${issue}-${i}`, model, stop_reason: last && ended ? 'end_turn' : 'tool_use',
+          // All of the agent's tokens are put on its last response.
+          usage: last ? { input_tokens: k * 90, output_tokens: k * 1000, cache_read_input_tokens: k * 52_000, cache_creation_input_tokens: k * 6000 } : undefined,
+          content: [call(name, what)],
+        },
+      });
     });
     await writeFile(join(subagents, `agent-${issue}.jsonl`), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
   }
 }
 
 // The full browser, not the headless shell, which always reports notifications as blocked. BROWSER=chrome uses an installed Chrome.
+// The parts of the screen about one issue and about cost, cut out as they are.
+async function closeUps(page, url, tag) {
+  await page.goto(url);
+  await page.waitForFunction(() => document.querySelectorAll('#agents li').length >= 2);
+  // The usage section on the right: total, time, and cost and tokens per model.
+  await page.click('#totalsMore summary');
+  await page.evaluate(() => document.activeElement.blur());
+  await page.locator('aside section:has(#totals)').screenshot({ path: `${out}cost-${tag}.png` });
+  await page.click('button.card[data-n="5"]');
+  await page.waitForFunction((n) => document.querySelectorAll('#history li, #historyRest li').length === n, SEARCH_STEPS.length);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.mouse.move(0, 0);
+  const box = (selector) => page.locator(selector).boundingBox();
+  const cut = (name, x, y, width, height) => page.screenshot({ path: `${out}${name}-${tag}.png`, clip: { x, y, width, height } });
+  // The clicked card and its neighbors.
+  const [card, next, below] = await Promise.all([5, 8, 7].map((n) => box(`button.card[data-n="${n}"]`)));
+  await cut('issue-card', card.x - 24, card.y - 16, next.x + next.width - card.x + 40, below.y + below.height - card.y + 28);
+  // The pane from its top through the criteria, then its history and related issues.
+  const pane = await box('#detail');
+  const criteria = await box('#criteria');
+  await cut('issue-detail', pane.x, pane.y, pane.width, criteria.y + criteria.height + 12 - pane.y);
+  const [history, relations] = [await box('#historyBox'), await box('#relations')];
+  await cut('issue-history', pane.x, history.y - 1, pane.width, relations.y + relations.height + 12 - history.y);
+}
+
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chromium' });
 for (const lang of ['en', 'ja']) {
   const projectsDir = await mkdtemp(join(tmpdir(), 'banto-demo-'));
@@ -113,6 +168,13 @@ for (const lang of ['en', 'ja']) {
       locale: lang === 'ja' ? 'ja-JP' : 'en-US', colorScheme: scheme, viewport: { width: 1280, height: 920 },
       deviceScaleFactor: 1.3, reducedMotion: 'reduce',
     });
+    // The close-ups are narrow, so they are taken at a higher density to stay sharp on a phone.
+    const close = await browser.newContext({
+      locale: lang === 'ja' ? 'ja-JP' : 'en-US', colorScheme: scheme, viewport: { width: 1280, height: 2000 },
+      deviceScaleFactor: 1.6, reducedMotion: 'reduce',
+    });
+    await closeUps(await close.newPage(), url, `${lang}-${scheme}`);
+    await close.close();
     // Without this the notification button reads "blocked".
     await context.grantPermissions(['notifications'], { origin: new URL(url).origin });
     const page = await context.newPage();
@@ -122,10 +184,8 @@ for (const lang of ['en', 'ja']) {
     await page.waitForFunction(() => document.querySelectorAll('#agents li').length >= 2);
     await page.screenshot({ path: `${out}dashboard-${lang}-${scheme}.png` });
     if (scheme === 'light') {
-      await page.setViewportSize({ width: 800, height: 1100 });
       await page.click('#shareOpen');
       await page.waitForSelector('#shareSave:not([disabled])');
-      await page.locator('#share').screenshot({ path: `${out}share-dialog-${lang}.png` });
       for (const id of ['#shareRepo', '#shareTitles', '#shareCost']) await page.check(id);
       await page.waitForSelector('#shareSave:not([disabled])');
       const data = await page.evaluate(() => document.getElementById('sharePicture').toDataURL());

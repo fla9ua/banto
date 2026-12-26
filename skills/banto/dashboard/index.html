@@ -50,8 +50,11 @@ h1 a:hover { text-decoration: underline; }
 footer { border-top: 1px solid var(--line); background: var(--surface); padding: 3px 20px; font-size: 12px; text-align: right; }
 footer a { color: var(--muted); }
 a.btn { color: inherit; text-decoration: none; }
-.meta { margin-left: auto; text-align: right; font-size: 12px; }
-.meta p { margin: 0; display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.meta { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; font-size: 12px; }
+.meta > div { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: 100%; }
+.meta .states { gap: 4px 12px; }
+.tools .btn, .tools select { min-height: 30px; }
+.tools label { position: relative; display: inline-flex; gap: 6px; align-items: center; }
 
 .banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 20px; border-bottom: 2px solid var(--fail); background: var(--surface); color: var(--fail); font-weight: 600; overflow-wrap: anywhere; }
 .banner .icon { margin-top: 3px; }
@@ -72,9 +75,33 @@ aside h2, #now h2 { margin-bottom: 6px; display: flex; align-items: center; gap:
 .rows li { padding: 7px 0; overflow-wrap: anywhere; }
 .row-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: 12px; }
 .link { display: block; width: 100%; }
-.who { display: block; }
+.who { display: block; font-size: 12px; }
 #agents .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .link:hover .name { text-decoration: underline; }
+/* One working agent looks the same in the right column and in the detail pane. */
+.work { display: block; background: var(--sunken); border-left: 3px solid var(--working); padding: 8px 10px; }
+.work + .work, #agents li + li { margin-top: 6px; }
+.work.stalled { border-left-color: var(--owner); }
+.doing { display: block; margin-top: 2px; }
+#ownerBox:not([data-any]) { padding-block: 8px; }
+#ownerBox:not([data-any]) h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#ownerBox[data-any] { background: var(--sunken); box-shadow: inset 3px 0 var(--owner); }
+.plain { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--working); text-decoration: none; }
+.plain:hover, .plain:focus-visible { text-decoration: underline; }
+summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0; }
+.big { display: block; font-size: 20px; line-height: 1.3; }
+.big.words { font-size: 12px; font-weight: 400; line-height: 1.8; color: var(--muted); }
+.meter { display: block; height: 4px; background: var(--sunken); margin-top: 4px; }
+.meter span { display: block; height: 100%; background: var(--done); }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+.facts.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.facts > div + div { border-left: 1px solid var(--line); padding-left: 10px; }
+.facts > div { padding-right: 8px; overflow-wrap: anywhere; }
+.facts dt { font-size: 12px; color: var(--muted); }
+.facts dd { margin: 0; }
+.bars li { padding: 4px 0; }
+.bar { display: block; height: 8px; background: var(--sunken); margin-top: 3px; }
+.bar span { display: block; height: 100%; background: var(--working); }
 .enter { animation: enter .7s ease-out; }
 @keyframes enter { from { transform: translateX(28px); } }
 
@@ -132,26 +159,36 @@ aside h2, #now h2 { margin-bottom: 6px; display: flex; align-items: center; gap:
 #list li[data-status="done"] { background: transparent; }
 #list li[data-status="working"] { box-shadow: inset 3px 0 var(--working); }
 
-.stalled { border-left: 3px solid var(--owner); padding-left: 8px; }
 .note { font-size: 12px; margin: 4px 0 0; }
 .tokens { margin: 4px 0 0; }
-.tokens > li { border: 0; padding: 4px 0; }
+.tokens > li { padding: 4px 0; }
 .model { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.total { margin: 0; font-weight: 600; }
 .tokens dl { display: grid; grid-template-columns: auto auto auto auto; justify-content: start; gap: 0 8px; margin: 0; font-size: 12px; }
-#detail .tokens dt, .tokens dt { margin: 0; color: var(--muted); }
+.tokens dt { color: var(--muted); }
 .tokens dd { margin: 0; text-align: right; }
-#historyBox h3 { font-size: 13px; margin-top: 14px; }
-#history li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 3px 0; border-top: 1px solid var(--line); font-size: 12px; overflow-wrap: anywhere; }
-#detail { grid-area: 1 / 2; z-index: 2; background: var(--surface); border-left: 1px solid var(--line); overflow: auto; padding: 14px 16px; animation: enter .25s ease-out; }
-#detail .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-#detail h2 { margin: 6px 0 10px; font-size: 16px; overflow-wrap: anywhere; }
-#detail dl { margin: 0; }
-#detail dt { font-size: 12px; color: var(--muted); margin-top: 10px; }
-#detail dd { margin: 0; overflow-wrap: anywhere; }
-#close { flex: none; display: inline-flex; gap: 4px; align-items: center; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; }
-.inline { display: inline-block; margin-right: 8px; text-decoration: underline; color: var(--working); }
-
+#detail { grid-area: 1 / 2; z-index: 2; background: var(--surface); border-left: 1px solid var(--line); overflow: auto; padding: 14px 16px; animation: enter .25s ease-out; overflow-wrap: anywhere; }
+#detail .head, .head-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#detail h2 { margin: 8px 0 0; font-size: 16px; }
+#detail h3 { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+#detail > section, #detail > dl, #detail > details { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+#detail > details { margin-top: 10px; padding-top: 4px; }
+#current .work + p { margin: 8px 0 0; }
+#current p { margin: 0; }
+#criteriaList li { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 8px; padding: 3px 0; }
+#criteriaList .icon { margin-top: 3px; }
+#criteriaList .done .icon { color: var(--ready); }
+#criteriaList .open .icon { color: var(--muted); }
+.timeline li { position: relative; display: grid; grid-template-columns: 15px minmax(0, 1fr) auto; gap: 8px; padding: 4px 0; font-size: 13px; }
+.timeline li::before { content: ""; position: absolute; left: 7px; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.timeline li .icon { position: relative; margin-top: 2px; background: var(--surface); box-shadow: 0 0 0 2px var(--surface); }
+.timeline li .when { font-size: 12px; color: var(--muted); }
+.rel { display: flex; gap: 6px; align-items: center; width: 100%; padding: 2px 0; }
+.rel .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--working); }
+.rel:hover .title, .rel:focus-visible .title { text-decoration: underline; }
+.rel > .mark, .rel > strong { flex: none; white-space: nowrap; }
+.rel + .rel { margin-top: 1px; }
+#relations h3:not(:first-child) { margin-top: 8px; }
+#close { flex: none; }
 #share { width: min(720px, calc(100% - 20px)); max-height: calc(100dvh - 20px); overflow: auto; padding: 14px 16px; color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: 8px; overflow-wrap: anywhere; }
 #share::backdrop { background: rgb(0 0 0 / .55); }
 #share .head, .actions, fieldset > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -168,8 +205,10 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   body { display: block; height: auto; }
   header { padding: 10px 14px; gap: 8px; }
   .progress { flex-basis: 100%; }
-  .meta { margin: 0; text-align: left; }
-  .meta p { justify-content: flex-start; }
+  .meta { flex-basis: 100%; margin: 0; align-items: flex-start; }
+  .meta > div { justify-content: flex-start; }
+  /* The choice shows its own language; the label stays for screen readers. */
+  .tools label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .banner { padding-inline: 14px; }
   main { display: block; }
   #graphPane { overflow: visible; padding: 12px 14px; }
@@ -200,11 +239,16 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   </div>
   <ul id="counts" data-i18n-label="counts"></ul>
   <div class="meta muted">
-    <p><button type="button" class="btn" id="shareOpen" aria-haspopup="dialog" disabled></button> <span id="conn" role="status"></span></p>
-    <p><button type="button" class="btn" id="notify" hidden></button></p>
-    <p class="num"><span data-i18n="updated"></span> <span id="updated">-</span></p>
-    <p class="num"><span data-i18n="checked"></span> <span id="checked">-</span></p>
-    <p><label><span data-i18n="language"></span> <select id="lang"></select></label></p>
+    <div class="tools">
+      <button type="button" class="btn" id="shareOpen" aria-haspopup="dialog" disabled></button>
+      <button type="button" class="btn" id="notify" hidden></button>
+      <label><span data-i18n="language"></span> <select id="lang"></select></label>
+    </div>
+    <div class="states">
+      <span id="conn" role="status"></span>
+      <span class="num"><span data-i18n="updated"></span> <span id="updated">-</span></span>
+      <span class="num"><span data-i18n="checked"></span> <span id="checked">-</span></span>
+    </div>
   </div>
 </header>
 <div class="banner" id="error" role="alert" hidden></div>
@@ -226,17 +270,23 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   </div>
   <aside data-i18n-label="activity">
     <div id="now">
-      <section><h2 data-i18n="ownerTitle"></h2><ul id="owner" class="rows"></ul><p class="muted" id="noOwner" data-i18n="noOwner"></p></section>
-      <section><h2 data-i18n="agentsTitle"></h2><ul id="agents" class="rows"></ul><p class="note s-owner" id="records" hidden></p><p class="muted" id="noAgents" data-i18n="noAgents"></p></section>
+      <section id="ownerBox"><h2 data-i18n="ownerTitle"></h2><ul id="owner" class="rows"></ul><p class="muted note" id="noOwner" data-i18n="noOwner"></p></section>
+      <section><h2 data-i18n="agentsTitle"></h2><ul id="agents"></ul><p class="note s-owner" id="records" hidden></p><p class="muted" id="noAgents" data-i18n="noAgents"></p></section>
     </div>
-    <section><h2 data-i18n="recent"></h2><ul id="activity" class="rows"></ul><p class="muted" id="noActivity" data-i18n="noActivity"></p></section>
-    <section><h2 data-i18n="totalsTitle"></h2><div id="totals"></div></section>
+    <section><h2 data-i18n="recent"></h2><ul id="activity" class="rows"></ul><details id="activityMore" hidden><summary></summary><ul id="activityRest" class="rows"></ul></details><p class="muted" id="noActivity" data-i18n="noActivity"></p></section>
+    <section><h2 data-i18n="totalsTitle"></h2><div id="totals"></div><details id="totalsMore" hidden><summary data-i18n="breakdown"></summary><div id="totalsDetail"></div></details></section>
   </aside>
   <div id="detail" role="dialog" data-i18n-label="detail" hidden>
-    <div class="head"><span id="detailStatus"></span><button id="close" type="button"><span data-i18n="close"></span></button></div>
+    <div class="head"><span id="detailStatus"></span><span class="head-actions"><a id="detailLink" class="btn" target="_blank" rel="noopener noreferrer"></a><button id="close" class="btn" type="button"><span data-i18n="close"></span></button></span></div>
     <h2 id="detailTitle"></h2>
-    <dl id="detailBody"></dl>
-    <div id="historyBox"><h3 data-i18n="historyTitle"></h3><p class="note muted" id="historyNote"></p><ol id="history"></ol></div>
+    <p id="detailLabels" class="muted note"></p>
+    <dl id="facts" class="facts"></dl>
+    <section id="current"><h3 data-i18n="nowTitle"></h3><div id="currentBody"></div></section>
+    <section id="criteria"><h3 data-i18n="criteriaTitle"></h3><ul id="criteriaList"></ul><p class="note muted" id="criteriaNote"></p></section>
+    <section id="historyBox"><h3 data-i18n="historyTitle"></h3><p class="note muted" id="historyNote"></p><ol id="history" class="timeline"></ol><details id="historyMore" hidden><summary></summary><ol id="historyRest" class="timeline"></ol></details></section>
+    <section id="relations"><div id="relationsBody"></div><details id="settled" hidden><summary></summary><div id="settledBody"></div></details></section>
+    <section id="usage"><h3 data-i18n="usageTitle"></h3><div id="usageBody"></div><details id="usageMore" hidden><summary data-i18n="breakdown"></summary><div id="usageDetail"></div></details></section>
+    <details id="tree" hidden><summary data-i18n="worktreeRow"></summary><div id="treeBody"></div></details>
   </div>
 </main>
 <footer><a id="productLink" href="{{productUrl}}" target="_blank" rel="noopener noreferrer"></a></footer>
@@ -294,6 +344,12 @@ const ICONS = {
   share: [['circle', { cx: 18, cy: 5, r: 3 }], ['circle', { cx: 6, cy: 12, r: 3 }], ['circle', { cx: 18, cy: 19, r: 3 }], ['path', { d: 'm8.59 13.51 6.83 3.98' }], ['path', { d: 'm15.41 6.51-6.82 3.98' }]],
   save: [['path', { d: 'M12 15V3' }], ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }], ['path', { d: 'm7 10 5 5 5-5' }]],
   copy: [['rect', { x: 8, y: 8, width: 14, height: 14, rx: 2 }], ['path', { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' }]],
+  read: [['path', { d: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z' }], ['path', { d: 'M14 2v5a1 1 0 0 0 1 1h5' }], ['path', { d: 'M10 9H8' }], ['path', { d: 'M16 13H8' }], ['path', { d: 'M16 17H8' }]],
+  edit: [['path', { d: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z' }], ['path', { d: 'm15 5 4 4' }]],
+  command: [['path', { d: 'M12 19h8' }], ['path', { d: 'm4 17 6-6-6-6' }]],
+  search: [['path', { d: 'm21 21-4.34-4.34' }], ['circle', { cx: 11, cy: 11, r: 8 }]],
+  other: [['circle', { cx: 12, cy: 12, r: 4 }]],
+  unchecked: [['circle', { cx: 12, cy: 12, r: 10 }]],
   external: [['path', { d: 'M15 3h6v6' }], ['path', { d: 'M10 14 21 3' }], ['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }]],
 };
 // The server fills in the product name. Rename it in server.mjs.
@@ -343,9 +399,7 @@ const MESSAGES = {
     output: 'Output',
     cacheRead: 'Cache read',
     cacheWrite: 'Cache write',
-    cost: 'Cost',
     costRow: 'Estimated cost',
-    totalCost: (amount) => `Estimated cost: ${amount}`,
     unpriced: 'Price unknown',
     partly: 'unknown prices not included',
     costNote: (date) => `Estimated at API list prices as of ${date}. Not what a subscription bills you.`,
@@ -365,7 +419,6 @@ const MESSAGES = {
     stuck: (n) => `#${n} may be stuck`,
     stuckNote: 'No new records for over 10 minutes. A long command may be running.',
     unknownModel: 'Unknown model',
-    totalTime: (d) => `Total time: ${d}`,
     totalsNote: 'Covers only agents tied to issues in this repository, not the main conversation. Gaps over 10 minutes are left out, and parallel work counts once.',
     noRecords: 'No records',
     unavailable: 'Unavailable',
@@ -374,28 +427,30 @@ const MESSAGES = {
       unreadable: 'Can’t show agents: Claude Code session records can’t be read. Issues still update.',
       format: 'Can’t show agents: Claude Code session records are in an unrecognized format. Issues still update.',
     },
-    checksRow: 'Acceptance criteria',
-    checksDetail: (done, total) => `${done} of ${total} checked`,
+    criteriaTitle: 'Acceptance criteria',
+    criterion: { done: 'Checked', open: 'Not checked' },
+    moreCriteria: (n) => `${n} more on GitHub`,
+    nowTitle: 'Now',
+    timeSpent: 'Time spent',
+    usageTitle: 'Usage',
+    breakdown: 'Tokens and how this is counted',
+    showAll: (n) => `Show all (${n})`,
+    showMore: (n) => `Show ${n} more`,
+    settledCount: (n) => `Completed prerequisites: ${n}`,
+    historyKind: { read: 'Read', edit: 'Edit', command: 'Command', search: 'Search', other: 'Other' },
+    historyLatest: (shown, total) => `Latest ${shown} of ${total}.`,
     none: 'None',
     waitingRow: 'Waiting on',
     moreIssues: (n) => `${n} more`,
-    settledRow: 'Completed prerequisites',
     blocksRow: 'Waiting on this issue',
     draft: 'Draft',
-    agentRow: { stalled: 'Agent (may be stuck)', active: 'Agent (running)', idle: 'Agent' },
-    lastActivity: (model) => `${model}, last activity `,
-    timeRow: 'Time spent',
     timeNote: 'From each agent’s first record to its last. Gaps over 10 minutes are left out, and parallel work counts once.',
-    tokensRow: 'Tokens',
     worktreeRow: 'Worktree',
     lastCommit: 'Last commit: ',
     dirty: (n) => `Uncommitted changes: ${n} ${plural(n, 'file', 'files')}`,
-    labelsRow: 'Labels',
     openIssue: (n) => `Open issue #${n}`,
     historyLoading: 'Loading.',
     historyFailed: 'Could not load the history.',
-    historyLatest: (shown, total) => `Oldest first. Showing the latest ${shown} of ${total}.`,
-    historyAll: (n) => `Oldest first, ${n} ${plural(n, 'entry', 'entries')}.`,
     notifyBlocked: 'Allow notifications for this page in your browser settings',
     notifyDenied: 'Notifications blocked',
     notifyOn: 'Notifications on (click to stop)',
@@ -525,9 +580,7 @@ const MESSAGES = {
     output: '出力',
     cacheRead: 'キャッシュ読取',
     cacheWrite: 'キャッシュ書込',
-    cost: '金額',
     costRow: '金額の目安',
-    totalCost: (amount) => `金額の目安 ${amount}`,
     unpriced: '単価が不明',
     partly: '単価が不明な分を除く',
     costNote: (date) => `APIの標準料金(${date}時点)に換算した目安です。定額プランの請求額ではありません。`,
@@ -547,7 +600,6 @@ const MESSAGES = {
     stuck: (n) => `#${n} 止まっているかもしれません`,
     stuckNote: '10分以上、記録が増えていません。長いコマンドの実行中かもしれません。',
     unknownModel: 'モデル不明',
-    totalTime: (d) => `所要時間の合計 ${d}`,
     totalsNote: 'このリポジトリのIssueに結び付いた担当の記録だけです(PM本体の分は含みません)。時間は10分以上記録がない間を除き、並行した分の重なりは1回だけ数えます。',
     noRecords: '記録なし',
     unavailable: '表示できません',
@@ -556,28 +608,30 @@ const MESSAGES = {
       unreadable: '担当の状況を表示できません。Claude Codeの記録を読めません。Issueの表示は更新されます。',
       format: '担当の状況を表示できません。Claude Codeの記録の形式が変わった可能性があります。Issueの表示は更新されます。',
     },
-    checksRow: '受け入れ条件',
-    checksDetail: (done, total) => `条件 ${done}/${total}(チェックが入った数/全体)`,
+    criteriaTitle: '完了条件',
+    criterion: { done: '済み', open: '未完了' },
+    moreCriteria: (n) => `ほか${n}件はGitHubで確認できます`,
+    nowTitle: 'いまの作業',
+    timeSpent: '所要時間',
+    usageTitle: '使用量',
+    breakdown: 'トークン数と数え方',
+    showAll: (n) => `すべて表示(${n}件)`,
+    showMore: (n) => `ほか${n}件を表示`,
+    settledCount: (n) => `完了した前提 ${n}件`,
+    historyKind: { read: '読む', edit: '編集', command: 'コマンド', search: '検索', other: 'その他' },
+    historyLatest: (shown, total) => `全${total}件のうち、直近の${shown}件です。`,
     none: '記載なし',
     waitingRow: '待っている相手',
     moreIssues: (n) => `ほか${n}件`,
-    settledRow: '完了した前提',
     blocksRow: 'このIssueを待っているもの',
     draft: '下書き',
-    agentRow: { stalled: '担当(止まっているかもしれません)', active: '担当(動いている)', idle: '担当' },
-    lastActivity: (model) => `${model}、最後の動き `,
-    timeRow: '所要時間',
     timeNote: '担当の最初の記録から最後まで。10分以上記録がない間は除き、並行した分の重なりは1回だけ数えます。',
-    tokensRow: 'トークン数',
     worktreeRow: '作業ツリー',
     lastCommit: '最後のコミット: ',
     dirty: (n) => `未コミットの変更: ${n}ファイル`,
-    labelsRow: 'ラベル',
     openIssue: (n) => `Issue #${n} を開く`,
     historyLoading: '読み込んでいます。',
     historyFailed: '履歴を取得できませんでした。',
-    historyLatest: (shown, total) => `古い順。直近の${shown}件だけを表示しています(全${total}件)。`,
-    historyAll: (n) => `古い順、${n}件。`,
     notifyBlocked: 'ブラウザの設定で、このページの通知を許可すると使えます',
     notifyDenied: '通知は拒否されています',
     notifyOn: '通知はオン(押すと止める)',
@@ -740,6 +794,8 @@ const t = MESSAGES[LANG];
 const STATUSES = Object.keys(MESSAGES.en.status);
 const CI = { running: ['running', 's-working'], success: ['done', 's-ready'], failure: ['fail', 's-fail'], none: ['dropped', 's-waiting'] };
 const KIND = { merged: ['merged', 's-review'], done: ['done', 's-done'], opened: ['review', 's-working'] };
+const RECENT_SHOWN = 6;
+const HISTORY_FIRST = 8;
 const W = 186;
 const GAP = 26;
 const GROUP = 0; // number of the card that stands for collapsed done issues (issues start at 1)
@@ -801,6 +857,38 @@ const tokens = (models) => el('ul', 'tokens', ...models.map((m) => el('li', '',
   el('span', 'model', el('span', '', m.model), el('strong', 'num', costText(m.cost))),
   el('dl', '', el('dt', '', t.input), amount(m.input), el('dt', '', t.output), amount(m.output),
     el('dt', '', t.cacheRead), amount(m.cacheRead), el('dt', '', t.cacheWrite), amount(m.cacheWrite)))));
+// Cost per model as bars whose length follows the amount.
+function bars(models) {
+  const most = Math.max(0, ...models.map((m) => m.cost ?? 0));
+  return el('ul', 'bars', ...models.map((m) => {
+    const fillBar = el('span');
+    fillBar.style.width = `${most ? ((m.cost ?? 0) / most) * 100 : 0}%`;
+    const bar = el('span', 'bar', fillBar);
+    bar.setAttribute('aria-hidden', 'true');
+    return el('li', '', el('span', 'model', el('span', '', m.model), el('strong', 'num', costText(m.cost))), bar);
+  }));
+}
+const bigFact = (label, value, extra) => el('div', '', el('dt', '', label),
+  el('dd', '', el('strong', /\d/.test(value) ? 'big num' : 'big words', value), extra));
+// One agent at work, for the right column (with the issue) and the detail pane (without).
+function workParts(a, head, title) {
+  return [
+    el('span', 'row-head', head, time(a.lastAt)),
+    title ? el('span', 'name', title) : null,
+    a.activity ? el('span', 'doing', a.activity) : null,
+    el('span', 'muted who', a.model ?? t.unknownModel),
+    a.stalled ? el('span', 'who s-owner', t.stuckNote) : null,
+  ].filter(Boolean);
+}
+// Replaces a box's content only when what it shows changed, and puts focus back where it was.
+function swap(box, sig, build) {
+  const next = JSON.stringify(sig);
+  if (box.sig === next) return;
+  box.sig = next;
+  const key = box.contains(document.activeElement) ? document.activeElement.dataset.key : undefined;
+  box.replaceChildren(...build().filter(Boolean));
+  if (key !== undefined) box.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+}
 function external(url, text) {
   const a = el('a', '', text, ' ', icon('external'));
   if (/^https:\/\//.test(url)) a.href = url;
@@ -1113,27 +1201,17 @@ function renderLists(plan, issues) {
   });
 }
 
-const issueLink = (i) => {
-  const b = el('button', 'inline', `#${i.n} ${i.title}`);
-  b.type = 'button';
-  b.addEventListener('click', () => select(i.n));
-  return b;
-};
 
 // Without readable records, "none yet" would be wrong, so say they are unavailable.
 const noRecords = () => (state.records ? t.unavailable : t.noRecords);
 
 function renderSide() {
   const byId = new Map(state.issues.map((i) => [i.n, i]));
-  keyed($('agents'), state.agents, (a) => a.id, () => el('li', '', cardButton('link')), (li, a) => {
+  keyed($('agents'), state.agents, (a) => a.id, () => el('li', '', cardButton('link work')), (li, a) => {
     const b = li.firstChild;
     b.dataset.n = a.issue;
-    li.classList.toggle('stalled', a.stalled);
-    fill(b,
-      el('span', 'row-head', a.stalled ? mark('alert', t.stuck(a.issue), 's-owner') : mark('working', `#${a.issue}`, 's-working'), time(a.lastAt)),
-      el('span', 'name', byId.get(a.issue)?.title ?? ''),
-      a.stalled ? el('span', 'who', t.stuckNote) : null,
-      el('span', 'muted who', [a.model ?? t.unknownModel, a.activity].filter(Boolean).join(' / ')));
+    b.classList.toggle('stalled', a.stalled);
+    fill(b, ...workParts(a, a.stalled ? mark('alert', t.stuck(a.issue), 's-owner') : mark('working', `#${a.issue}`, 's-working'), byId.get(a.issue)?.title ?? ''));
   });
   $('records').hidden = !state.records;
   $('records').textContent = state.records ? t.records[state.records] : '';
@@ -1145,80 +1223,154 @@ function renderSide() {
     fill(li.firstChild, el('span', 'mark s-owner', icon('owner'), `#${i.n}`), ' ', el('span', 'name', i.title));
   });
   $('noOwner').hidden = owner.length > 0;
+  $('ownerBox').toggleAttribute('data-any', owner.length > 0);
 
   $('next').hidden = !state.next.length;
   keyed($('nextList'), state.next, (line) => JSON.stringify(line), () => el('li'), (li, { kind, ids = [], then }) => {
     li.textContent = t.next[kind](ids.length ? t.refs(ids) : '', ids, then?.length ? t.refs(then) : '');
   });
 
-  const totals = JSON.stringify([state.totals, state.records]);
-  if ($('totals').sig !== totals) {
-    $('totals').sig = totals;
-    $('totals').replaceChildren(...(state.totals ? [
-      el('p', 'total', t.totalCost(costText(state.totals.cost, state.totals.unpriced))),
-      costNote(),
-      el('p', 'note', t.totalTime(duration(state.totals.activeMs))),
-      tokens(state.totals.models),
-      el('p', 'note muted', t.totalsNote),
-    ] : [el('p', 'muted', noRecords())]));
-  }
+  const sum = state.totals;
+  swap($('totals'), [sum, state.records], () => (sum ? [
+    el('dl', 'facts two',
+      bigFact(t.costRow, costText(sum.cost, false), sum.unpriced && sum.cost !== null ? el('span', 'note muted', t.partly) : null),
+      bigFact(t.timeSpent, duration(sum.activeMs))),
+    bars(sum.models),
+  ] : [el('p', 'muted', noRecords())]));
+  $('totalsMore').hidden = !sum;
+  swap($('totalsDetail'), [sum?.models, state.pricesChecked], () => (sum
+    ? [tokens(sum.models), costNote(), el('p', 'note muted', t.totalsNote)] : []));
 
   const first = seenActivity === null;
   seenActivity ??= new Set();
-  keyed($('activity'), state.activity, (a) => `${a.kind}-${a.n}`, () => el('li'), (li, a) => {
+  const recent = (list, items) => keyed(list, items, (a) => `${a.kind}-${a.n}`, () => el('li'), (li, a) => {
     const [name, cls] = KIND[a.kind];
+    const link = el('a', 'plain', a.title);
+    if (/^https:\/\//.test(a.url)) link.href = a.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.title = a.title;
+    const held = li.contains(document.activeElement);
     li.replaceChildren(
-      el('span', 'row-head', mark(name, `${t.kind[a.kind]} #${a.n}`, cls), time(Date.parse(a.at))),
-      external(a.url, a.title));
+      el('span', 'row-head', mark(name, `${t.kind[a.kind]} #${a.n}${a.pr ? ` / PR #${a.pr}` : ''}`, cls), time(Date.parse(a.at))),
+      link);
+    if (held) link.focus({ preventScroll: true });
     const k = `${a.kind}-${a.n}`;
     if (!first && !seenActivity.has(k)) li.classList.add('enter');
     seenActivity.add(k);
   });
+  recent($('activity'), state.activity.slice(0, RECENT_SHOWN));
+  recent($('activityRest'), state.activity.slice(RECENT_SHOWN));
+  $('activityMore').hidden = state.activity.length <= RECENT_SHOWN;
+  $('activityMore').firstElementChild.textContent = t.showMore(state.activity.length - RECENT_SHOWN);
   $('noActivity').hidden = state.activity.length > 0;
+}
+
+// A related issue on one line: its state as an icon (named for screen readers), number, and title.
+function relation(issue, n) {
+  const b = el('button', 'rel');
+  b.type = 'button';
+  b.dataset.key = `issue-${n}`;
+  if (issue) {
+    const state = el('span', `mark s-${issue.status}`, icon(issue.status), el('span', 'sr', t.status[issue.status]));
+    b.title = `#${n} ${issue.title}`;
+    b.append(state, el('strong', 'num', `#${n}`), el('span', 'title', issue.title));
+    b.addEventListener('click', () => select(n));
+  } else b.append(el('strong', 'num', `#${n}`));
+  return b;
 }
 
 function renderDetail() {
   const i = state?.issues.find((x) => x.n === selected);
-  $('detail').hidden = !i;
-  if (!i) return;
+  const pane = $('detail');
+  pane.hidden = !i;
+  if (!i) {
+    pane.shown = undefined;
+    return;
+  }
+  // Another issue starts from the top with everything folded; updates leave what the reader opened.
+  if (pane.shown !== i.n) {
+    pane.shown = i.n;
+    for (const d of pane.querySelectorAll('details')) d.open = false;
+    pane.scrollTop = 0;
+  }
   const byId = new Map(state.issues.map((x) => [x.n, x]));
-  const rows = [];
-  // Rebuild only rows whose sig changed, to keep focus and scroll position.
-  const row = (label, sig, build, key = label) => rows.push({ key, label, sig, build });
-  const links = (list) => list.map((n) => (byId.has(n) ? issueLink(byId.get(n)) : `#${n} `));
-  const named = (list) => list.map((n) => [n, byId.get(n)?.title]);
-  row(t.checksRow, i.checks, () => [i.checks.total ? t.checksDetail(i.checks.done, i.checks.total) : t.none]);
-  if (i.waitingOn.length || i.unlisted) {
-    row(t.waitingRow, [named(i.waitingOn), i.unlisted], () => [...links(i.waitingOn), i.unlisted ? t.moreIssues(i.unlisted) : null]);
-  }
-  const settled = i.blockedBy.filter((n) => byId.get(n)?.status === 'done');
-  if (settled.length) row(t.settledRow, named(settled), () => links(settled));
-  const next = state.issues.filter((x) => x.blockedBy.includes(i.n) && x.status !== 'done' && x.status !== 'dropped').map((x) => x.n);
-  if (next.length) row(t.blocksRow, named(next), () => links(next));
-  if (i.pr) row('PR', i.pr, () => [external(i.pr.url, `#${i.pr.n} ${i.pr.title}`), el('br'), ciMark(i.pr.ci), i.pr.draft ? ` ${t.draft}` : null]);
-  i.agents.forEach((a, k) => row(t.agentRow[a.stalled ? 'stalled' : a.active ? 'active' : 'idle'], a,
-    () => [t.lastActivity(a.model ?? t.unknownModel), time(a.lastAt), a.activity ? el('br') : null, a.activity], `agent${k}`));
-  row(t.timeRow, [i.usage && duration(i.usage.activeMs), state.records], () => (i.usage
-    ? [duration(i.usage.activeMs), el('p', 'note muted', t.timeNote)]
-    : [noRecords()]));
-  if (i.usage?.models.length) row(t.costRow, [i.usage.cost, i.usage.unpriced], () => [costText(i.usage.cost, i.usage.unpriced), costNote()]);
-  row(t.tokensRow, [i.usage?.models, state.records], () => [i.usage?.models.length ? tokens(i.usage.models) : noRecords()]);
-  if (i.worktree) {
-    row(t.worktreeRow, i.worktree, () => [i.worktree.branch, el('br'), el('span', 'muted', i.worktree.path), el('br'),
-      `${t.lastCommit}${i.worktree.subject} (`, time(Date.parse(i.worktree.at)), ')', el('br'),
-      t.dirty(i.worktree.dirty)]);
-  }
-  if (i.labels.length) row(t.labelsRow, i.labels, () => [t.join(i.labels)]);
-  row('GitHub', i.url, () => [external(i.url, t.openIssue(i.n))]);
 
-  const head = `${i.status} ${i.n}`;
-  if ($('detailStatus').sig !== head) {
-    $('detailStatus').replaceChildren(statusMark(i.status), ` #${i.n}`);
-    $('detailStatus').sig = head;
-  }
+  swap($('detailStatus'), [i.status, i.n], () => [statusMark(i.status), ` #${i.n}`]);
+  const link = $('detailLink');
+  swap(link, i.url, () => {
+    if (/^https:\/\//.test(i.url)) link.href = i.url;
+    else link.removeAttribute('href');
+    link.title = t.openIssue(i.n);
+    link.setAttribute('aria-label', t.openIssue(i.n));
+    return [icon('external')];
+  });
   $('detailTitle').textContent = i.title;
-  keyed($('detailBody'), rows.map((r) => ({ ...r, id: `${i.n} ${r.key}` })), (r) => r.id, () => el('div'),
-    (div, r) => div.replaceChildren(el('dt', '', r.label), el('dd', '', ...r.build().filter((c) => c !== null && c !== undefined))));
+  $('detailLabels').textContent = t.join(i.labels);
+  $('detailLabels').hidden = !i.labels.length;
+
+  const { done, total } = i.checks;
+  swap($('facts'), [i.checks, i.usage && [i.usage.activeMs, i.usage.cost, i.usage.unpriced], state.records], () => {
+    const meter = el('span', 'meter', el('span'));
+    meter.firstChild.style.width = `${total ? (done / total) * 100 : 0}%`;
+    meter.setAttribute('aria-hidden', 'true');
+    return [
+      bigFact(t.criteriaTitle, total ? `${done}/${total}` : t.none, total ? meter : null),
+      bigFact(t.timeSpent, i.usage ? duration(i.usage.activeMs) : noRecords()),
+      bigFact(t.costRow, i.usage?.models.length ? costText(i.usage.cost, false) : noRecords(),
+        i.usage?.unpriced && i.usage.cost !== null ? el('span', 'note muted', t.partly) : null),
+    ];
+  });
+
+  const working = i.agents.filter((a) => a.active || a.stalled);
+  $('current').hidden = !working.length && !i.pr;
+  swap($('currentBody'), [working, i.pr], () => {
+    const pr = i.pr && external(i.pr.url, `PR #${i.pr.n} ${i.pr.title}`);
+    if (pr) pr.dataset.key = 'pr';
+    return [
+      ...working.map((a) => el('div', a.stalled ? 'work stalled' : 'work',
+        ...workParts(a, a.stalled ? mark('alert', t.quiet, 's-owner') : statusMark('working')))),
+      pr ? el('p', '', ciMark(i.pr.ci), i.pr.draft ? ` ${t.draft}` : null, el('br'), pr) : null,
+    ];
+  });
+
+  $('criteria').hidden = !i.criteria.length;
+  swap($('criteriaList'), i.criteria, () => i.criteria.map((c) => {
+    const key = c.done ? 'done' : 'open';
+    return el('li', key, icon(c.done ? 'done' : 'unchecked'), el('span', '', el('span', 'sr', `${t.criterion[key]}: `), c.text));
+  }));
+  $('criteriaNote').hidden = total <= i.criteria.length;
+  $('criteriaNote').textContent = t.moreCriteria(total - i.criteria.length);
+
+  const settled = i.blockedBy.filter((n) => byId.get(n)?.status === 'done');
+  const next = state.issues.filter((x) => x.blockedBy.includes(i.n) && x.status !== 'done' && x.status !== 'dropped').map((x) => x.n);
+  const named = (list) => list.map((n) => [n, byId.get(n)?.title, byId.get(n)?.status]);
+  $('relations').hidden = !(i.waitingOn.length || i.unlisted || next.length || settled.length);
+  swap($('relationsBody'), [named(i.waitingOn), i.unlisted, named(next)], () => [
+    i.waitingOn.length || i.unlisted ? el('h3', '', t.waitingRow) : null,
+    ...i.waitingOn.map((n) => relation(byId.get(n), n)),
+    i.unlisted ? el('p', 'note', t.moreIssues(i.unlisted)) : null,
+    next.length ? el('h3', '', t.blocksRow) : null,
+    ...next.map((n) => relation(byId.get(n), n)),
+  ]);
+  $('settled').hidden = !settled.length;
+  $('settled').firstElementChild.textContent = t.settledCount(settled.length);
+  swap($('settledBody'), named(settled), () => settled.map((n) => relation(byId.get(n), n)));
+
+  const models = i.usage?.models ?? [];
+  $('usage').hidden = false;
+  swap($('usageBody'), [models, state.records], () => [models.length ? bars(models) : el('p', 'muted', noRecords())]);
+  $('usageMore').hidden = !models.length;
+  swap($('usageDetail'), [models, state.pricesChecked], () => (models.length
+    ? [tokens(models), el('p', 'note muted', t.timeNote), costNote()] : []));
+
+  $('tree').hidden = !i.worktree;
+  swap($('treeBody'), i.worktree, () => (i.worktree ? [
+    el('p', 'note', i.worktree.branch),
+    el('p', 'note muted', i.worktree.path),
+    el('p', 'note', `${t.lastCommit}${i.worktree.subject} (`, time(Date.parse(i.worktree.at)), ')'),
+    el('p', 'note', t.dirty(i.worktree.dirty)),
+  ] : []));
   loadHistory(i);
 }
 
@@ -1227,7 +1379,8 @@ async function loadHistory(i) {
   const want = `${i.n} ${i.agents.map((a) => a.lastAt).join()}`;
   if (historyFor === want) return;
   if (!historyFor.startsWith(`${i.n} `)) {
-    keyed($('history'), [], String);
+    showHistory(0, []);
+    $('historyNote').hidden = false;
     $('historyNote').textContent = i.agents.length ? t.historyLoading : noRecords();
   }
   historyFor = want;
@@ -1240,24 +1393,36 @@ async function loadHistory(i) {
   } catch {
     if (historyFor === want) {
       historyFor = `${i.n} `;
+      $('historyNote').hidden = false;
       $('historyNote').textContent = t.historyFailed;
     }
   }
 }
+// Newest first: the latest few, and the rest behind "show all".
 function showHistory(total, entries) {
-  $('historyNote').textContent = !total ? noRecords()
-    : total > entries.length ? t.historyLatest(entries.length, total) : t.historyAll(total);
+  $('historyNote').textContent = !total ? noRecords() : total > entries.length ? t.historyLatest(entries.length, total) : '';
+  $('historyNote').hidden = !$('historyNote').textContent;
+  // Keys count from the oldest, so that entries keep theirs as new ones arrive.
   const seen = new Map();
   const items = [...entries].reverse().map((e) => {
     const k = `${e.at} ${e.text}`;
     seen.set(k, (seen.get(k) ?? 0) + 1);
     return { ...e, key: `${k} ${seen.get(k)}` };
-  });
-  keyed($('history'), items, (e) => e.key, () => el('li'), (li, e) => {
+  }).reverse();
+  const draw = (list, part) => keyed(list, part, (e) => e.key, () => el('li'), (li, e) => {
+    const kind = Object.hasOwn(t.historyKind, e.kind) ? e.kind : 'other';
     const day = new Date(e.at).toDateString() === new Date().toDateString() ? '' : `${monthDay.format(e.at)} `;
-    li.replaceChildren(el('span', 'num muted', day + clock(e.at)), el('span', '', e.text));
-    li.title = e.model ?? '';
+    const exact = day + clock(e.at);
+    const when = el('span', 'when', time(e.at), el('span', 'sr', ` (${exact})`));
+    when.title = exact;
+    const mine = icon(kind);
+    li.replaceChildren(mine, el('span', '', el('span', 'sr', `${t.historyKind[kind]}: `), e.text), when);
+    li.title = `${t.historyKind[kind]}${e.model ? ` / ${e.model}` : ''}`;
   });
+  draw($('history'), items.slice(0, HISTORY_FIRST));
+  draw($('historyRest'), items.slice(HISTORY_FIRST));
+  $('historyMore').hidden = items.length <= HISTORY_FIRST;
+  $('historyMore').firstElementChild.textContent = t.showAll(items.length);
 }
 
 function markSelection() {
