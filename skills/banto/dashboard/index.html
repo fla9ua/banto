@@ -219,10 +219,38 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 .rel + .rel { margin-top: 1px; }
 #relations h3:not(:first-child) { margin-top: 8px; }
 #close { flex: none; }
-#share, #settings { width: min(720px, calc(100% - 20px)); max-height: calc(100dvh - 20px); overflow: auto; padding: 14px 16px; color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: 8px; overflow-wrap: anywhere; }
-#share::backdrop, #settings::backdrop { background: rgb(0 0 0 / .55); }
-#share .head, #settings .head, .actions, fieldset > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-#share .head, #settings .head { justify-content: space-between; margin-bottom: 10px; }
+#share, #summary, #settings { width: min(720px, calc(100% - 20px)); max-height: calc(100dvh - 20px); overflow: auto; padding: 14px 16px; color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: 8px; overflow-wrap: anywhere; }
+#share::backdrop, #summary::backdrop, #settings::backdrop { background: rgb(0 0 0 / .55); }
+#share .head, #summary .head, #settings .head, .actions, fieldset > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#share .head, #summary .head, #settings .head { justify-content: space-between; margin-bottom: 10px; }
+#summary h3 { font-size: 14px; }
+#summary h4 { margin: 18px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
+#summary p { margin: 6px 0; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 8px; margin: 8px 0 0; }
+.tiles > div { border-left: 1px solid var(--line); padding-left: 10px; }
+.tiles dt { font-size: 12px; color: var(--muted); }
+.tiles dd { margin: 0; }
+.tiles .note { display: block; margin: 0; }
+.tiles.main .big { font-size: 28px; }
+.chart { display: block; width: 100%; height: 72px; border-bottom: 1px solid var(--edge); }
+.chart .done { fill: var(--done); }
+.chart .agents { fill: var(--working); }
+/* Told apart from the agents' by its outline, not by color alone. */
+.chart .pm { fill: var(--sunken); stroke: var(--working); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.chart .hit { fill: transparent; }
+.chart g:hover .hit { fill: var(--line); opacity: .4; }
+.axis { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.legend { display: inline-flex; gap: 4px; align-items: center; margin-left: 10px; font-size: 12px; font-weight: normal; }
+.legend span { width: 10px; height: 10px; background: var(--working); border: 1.5px solid var(--working); }
+.legend.pm span { background: var(--sunken); }
+#numbers .split { margin-top: 12px; }
+.values { width: 100%; border-collapse: collapse; font-size: 12px; }
+.values th, .values td { padding: 2px 0 2px 8px; text-align: right; font-weight: normal; }
+.values th:first-child { padding-left: 0; text-align: left; }
+.values thead th { color: var(--muted); }
+.values tbody tr { border-top: 1px solid var(--line); }
+.top .rel .num:last-child { margin-left: auto; }
+.top .rel .title { flex: 1 1 auto; min-width: 0; }
 #share p, #settings p { margin: 6px 0; }
 #sharePicture { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 fieldset { border: 0; margin: 10px 0 0; padding: 0; min-width: 0; }
@@ -245,6 +273,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
 
 @media (max-width: 760px) {
   footer { text-align: left; padding-inline: 14px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setting { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .setting select { justify-self: start; }
   body { display: block; height: auto; }
@@ -287,6 +316,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   <ul id="counts" data-i18n-label="counts"></ul>
   <div class="meta muted">
     <div class="tools">
+      <button type="button" class="btn" id="summaryOpen" aria-haspopup="dialog" disabled></button>
       <button type="button" class="btn" id="shareOpen" aria-haspopup="dialog" disabled></button>
       <button type="button" class="btn" id="settingsOpen" aria-haspopup="dialog"></button>
       <button type="button" class="btn" id="notify" hidden></button>
@@ -331,7 +361,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
     </div>
     <section id="decisionsBox" hidden><h2 data-i18n="decisionsTitle"></h2><ul id="decisions" class="records"></ul><details id="decisionsMore" hidden><summary></summary><ul id="decisionsRest" class="records"></ul></details></section>
     <section><h2 data-i18n="recent"></h2><ul id="activity" class="rows"></ul><details id="activityMore" hidden><summary></summary><ul id="activityRest" class="rows"></ul></details><p class="muted" id="noActivity" data-i18n="noActivity"></p></section>
-    <section><h2 data-i18n="totalsTitle"></h2><p class="note s-owner" id="saveFailed" hidden></p><div id="totals"></div><details id="totalsMore" hidden><summary data-i18n="breakdown"></summary><div id="totalsDetail"></div></details></section>
+    <section><h2 data-i18n="totalsTitle"></h2><p class="note s-owner" id="saveFailed" hidden></p><div id="totals"></div></section>
   </aside>
   <div id="detail" role="dialog" data-i18n-label="detail" hidden>
     <div class="head"><span id="detailStatus"></span><span class="head-actions"><a id="detailLink" class="btn" target="_blank" rel="noopener noreferrer"></a><button id="close" class="btn" type="button"><span data-i18n="close"></span></button></span></div>
@@ -348,6 +378,10 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   </div>
 </main>
 <footer><a id="productLink" href="{{productUrl}}" target="_blank" rel="noopener noreferrer"></a></footer>
+<dialog id="summary" aria-labelledby="summaryTitle">
+  <div class="head"><h2 id="summaryTitle" data-i18n="summaryTitle"></h2><button type="button" class="btn" id="summaryClose"><span data-i18n="close"></span></button></div>
+  <section aria-labelledby="numbersTitle"><h3 id="numbersTitle" data-i18n="numbersTitle"></h3><div id="numbers" aria-live="polite"></div></section>
+</dialog>
 <dialog id="share" aria-labelledby="shareHeading">
   <div class="head"><h2 id="shareHeading" data-i18n="shareTitle"></h2><button type="button" class="btn" id="shareClose"><span data-i18n="close"></span></button></div>
   <canvas id="sharePicture" width="1200" height="675" role="img"></canvas>
@@ -415,6 +449,7 @@ const ICONS = {
   plus: [['path', { d: 'M5 12h14' }], ['path', { d: 'M12 5v14' }]],
   minus: [['path', { d: 'M5 12h14' }]],
   fit: [['path', { d: 'M8 3H5a2 2 0 0 0-2 2v3' }], ['path', { d: 'M21 8V5a2 2 0 0 0-2-2h-3' }], ['path', { d: 'M3 16v3a2 2 0 0 0 2 2h3' }], ['path', { d: 'M16 21h3a2 2 0 0 0 2-2v-3' }]],
+  summary: [['path', { d: 'M3 3v16a2 2 0 0 0 2 2h16' }], ['path', { d: 'M18 17V9' }], ['path', { d: 'M13 17V5' }], ['path', { d: 'M8 17v-3' }]],
   share: [['circle', { cx: 18, cy: 5, r: 3 }], ['circle', { cx: 6, cy: 12, r: 3 }], ['circle', { cx: 18, cy: 19, r: 3 }], ['path', { d: 'm8.59 13.51 6.83 3.98' }], ['path', { d: 'm15.41 6.51-6.82 3.98' }]],
   settings: [['path', { d: 'M10 5H3' }], ['path', { d: 'M12 19H3' }], ['path', { d: 'M14 3v4' }], ['path', { d: 'M16 17v4' }], ['path', { d: 'M21 12h-9' }], ['path', { d: 'M21 19h-5' }], ['path', { d: 'M21 5h-7' }], ['path', { d: 'M8 10v4' }], ['path', { d: 'M8 12H3' }]],
   save: [['path', { d: 'M12 15V3' }], ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }], ['path', { d: 'm7 10 5 5 5-5' }]],
@@ -589,6 +624,40 @@ const MESSAGES = {
       ready: (l, ids) => `${l} ${plural(ids.length, 'is', 'are')} ready to start.`,
       running: (l) => `Work on ${l} is in progress.`,
       nothing: () => 'No issue is ready to start.',
+    },
+    summary: 'Summary',
+    summaryTitle: 'So far',
+    numbersTitle: 'Numbers',
+    sum: {
+      loading: 'Counting.',
+      failed: 'Could not load the numbers. Close this and open it again.',
+      done: 'Issues done',
+      cost: 'Estimated cost',
+      tokens: 'Tokens',
+      time: 'Agents’ time',
+      merged: 'Pull requests merged',
+      agents: 'Agents that worked',
+      perCost: 'Cost per issue (median)',
+      perTime: 'Time per issue (median)',
+      perNote: (n) => `Agents only, ${n} done ${plural(n, 'issue', 'issues')}`,
+      since: 'Records since',
+      empty: 'There are no records of agents or the PM yet. Cost and time appear once an agent has worked.',
+      uncounted: 'GitHub’s counts could not be fetched, so done issues and merged pull requests count only what is listed.',
+      short: (n, total) => `Done issues by date cover only ${n} of ${total}.`,
+      byDay: { day: 'By day', week: 'By week' },
+      weekOf: (date) => `Week of ${date}`,
+      doneChart: 'Issues done',
+      costChart: 'Estimated cost',
+      most: (value) => `Highest: ${value}`,
+      chartLabel: (name, value) => `${name}, highest ${value}. The values are in the table below.`,
+      table: 'Values as a table',
+      date: 'Date',
+      topTitle: 'Most expensive issues (agents only)',
+      breakdownTitle: 'Breakdown',
+      savingOff: 'Saving numbers is turned off, so only work whose records remain is counted.',
+      tokenKind: 'Tokens',
+      tokensByModel: 'Tokens by model',
+      dayNote: 'The cost of each agent and conversation is divided among days by the time spent on each.',
     },
     share: 'Share',
     shareTitle: 'Share progress',
@@ -825,6 +894,40 @@ const MESSAGES = {
       running: (l) => `${l}の作業が進んでいます。`,
       nothing: () => 'いま着手できるIssueはありません。',
     },
+    summary: 'まとめ',
+    summaryTitle: 'これまでのまとめ',
+    numbersTitle: '数字',
+    sum: {
+      loading: '集計しています。',
+      failed: '数字を取得できませんでした。閉じて、もう一度開いてください。',
+      done: '完了したIssue',
+      cost: '金額の目安',
+      tokens: 'トークン',
+      time: '担当の作業時間',
+      merged: 'マージしたPR',
+      agents: '動いた担当',
+      perCost: 'Issue 1件の金額(真ん中の値)',
+      perTime: 'Issue 1件の時間(真ん中の値)',
+      perNote: (n) => `担当の分、完了した${n}件`,
+      since: '記録の始まり',
+      empty: '担当やPM本体の記録はまだありません。担当が動くと、金額と時間が出ます。',
+      uncounted: 'GitHubの件数を取れなかったため、完了したIssueとマージしたPRは一覧にある分の数です。',
+      short: (n, total) => `日ごとの完了数は、${total}件のうち${n}件の分です。`,
+      byDay: { day: '日ごと', week: '週ごと' },
+      weekOf: (date) => `${date}の週`,
+      doneChart: '完了したIssue',
+      costChart: '金額の目安',
+      most: (value) => `最大 ${value}`,
+      chartLabel: (name, value) => `${name}、最大 ${value}。値は下の表にあります。`,
+      table: '値を表で見る',
+      date: '日付',
+      topTitle: '金額の大きいIssue(担当の分)',
+      breakdownTitle: '内訳',
+      savingOff: '数字の保存がオフのため、記録が残っている分だけを数えています。',
+      tokenKind: 'トークン',
+      tokensByModel: 'モデル別のトークン数',
+      dayNote: '日ごとの金額は、担当と会話ごとの金額を、動いていた時間の割合で日に分けたものです。',
+    },
     share: '共有',
     shareTitle: '進み具合を共有',
     shareInclude: '含めるものを選ぶ',
@@ -1060,7 +1163,7 @@ function amount(n) {
 const usd = (value) => (value > 0 && value < 0.01 ? '<$0.01'
   : `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const costText = (cost, unpriced) => (cost === null ? t.unpriced : `${usd(cost)}${unpriced ? ` (${t.partly})` : ''}`);
-const costNote = () => el('p', 'note muted', (state.saving ? t.savedCostNote : t.costNote)(state.pricesChecked));
+const costNote = (from = state) => el('p', 'note muted', (from.saving ? t.savedCostNote : t.costNote)(from.pricesChecked));
 const tokens = (models) => el('ul', 'tokens', ...models.map((m) => el('li', '',
   el('span', 'model', el('span', '', m.model), el('strong', 'num', costText(m.cost))),
   el('dl', '', el('dt', '', t.input), amount(m.input), el('dt', '', t.output), amount(m.output),
@@ -1632,15 +1735,9 @@ function renderSide() {
   $('saveFailed').hidden = !state.saveFailed;
   $('saveFailed').textContent = state.saveFailed ? t.saveFailed : '';
   const { totals: sum, pm } = state;
-  swap($('totals'), [sum, pm, state.pmReading, state.records, state.countingMain], () => (sum || pm ? [
-    split(sum, pm, state.pmReading),
-    ...(sum ? [el('p', 'note muted', t.byModel.agents), bars(sum.models)] : []),
-  ] : [el('p', 'muted', noRecords())]));
-  $('totalsMore').hidden = !sum && !pm;
-  swap($('totalsDetail'), [sum?.models, pm?.models, state.pricesChecked, state.countingMain], () => (sum || pm ? [
-    ...[['agents', sum], ['pm', pm]].flatMap(([who, u]) => (u ? [el('p', 'note muted', t.byModel[who]), tokens(u.models)] : [])),
-    costNote(), el('p', 'note muted', t.totalsNote), el('p', 'note muted', state.countingMain ? t.pmNote : t.pmOff),
-  ] : []));
+  swap($('totals'), [sum, pm, state.pmReading, state.records, state.countingMain], () => (sum || pm
+    ? [split(sum, pm, state.pmReading), state.countingMain ? null : el('p', 'note muted', t.pmOff)]
+    : [el('p', 'muted', noRecords())]));
 
   $('decisionsBox').hidden = !state.decisions.length;
   drawRecords($('decisions'), state.decisions.slice(0, DECISIONS_SHOWN), true);
@@ -2300,6 +2397,181 @@ function followSettings() {
   setupStamp = now;
 }
 
+// ---------- Summary ----------
+
+// The server counts only when asked, so the numbers are those of the moment the dialog opened.
+let summaryTurn = 0;
+let jumping = false;
+
+const tile = (label, value, note, full) => {
+  const strong = el('strong', /\d/.test(value) ? 'big num' : 'big words', value);
+  if (full) strong.title = full;
+  return el('div', '', el('dt', '', label), el('dd', '', strong, note ? el('span', 'note muted', note) : null));
+};
+const dayDate = (day) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const fullDate = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium' });
+
+// Bars over every day or week; an empty one keeps its place. Each column names its values on hover.
+function chart(name, buckets, kinds, text, label) {
+  const most = Math.max(...buckets.map((b) => kinds.reduce((sum, k) => sum + b[k], 0)));
+  // A few days do not stretch across the whole width.
+  const step = 640 / Math.max(buckets.length, 12);
+  const node = svg('svg', { viewBox: '0 0 640 72', preserveAspectRatio: 'none', class: 'chart', role: 'img' });
+  node.setAttribute('aria-label', t.sum.chartLabel(name, text(most)));
+  buckets.forEach((b, i) => {
+    const column = svg('g');
+    const title = svg('title');
+    title.textContent = `${label(b)}: ${kinds.map((k) => (kinds.length > 1 ? `${t.who[k]} ${text(b[k])}` : text(b[k]))).join(', ')}`;
+    column.append(title, svg('rect', { class: 'hit', x: i * step, y: 0, width: step, height: 72 }));
+    let y = 72;
+    for (const k of kinds) {
+      if (!b[k]) continue;
+      // Something small still shows.
+      const height = Math.max(2, (b[k] / most) * 70);
+      y -= height;
+      column.append(svg('rect', { class: k, x: i * step + step * 0.12, y, width: step * 0.76, height }));
+    }
+    node.append(column);
+  });
+  const [from, to] = [label(buckets[0]), label(buckets.at(-1))];
+  // The dates sit at the ends only when the bars reach the far end.
+  const axis = buckets.length >= 12 ? [from, to] : [buckets.length > 1 ? `${from} - ${to}` : from];
+  return [node, el('p', 'axis', ...axis.map((text) => el('span', '', text)))];
+}
+const chartHead = (name, most, extra) => el('p', 'row-head', el('strong', '', name, ...(extra ?? [])), el('span', 'muted num', t.sum.most(most)));
+
+function table(cls, head, rows) {
+  const cell = (tag, value, scope) => {
+    const node = el(tag, tag === 'td' ? 'num' : '', value);
+    if (scope) node.scope = scope;
+    return node;
+  };
+  return el('table', cls,
+    el('thead', '', el('tr', '', ...head.map((h) => cell('th', h, 'col')))),
+    el('tbody', '', ...rows.map(([first, ...rest]) => el('tr', '', cell('th', first, 'row'), ...rest.map((v) => cell('td', v))))));
+}
+
+function daily({ unit, list }) {
+  if (!list.length) return [];
+  const label = (b) => (unit === 'week' ? t.sum.weekOf(fullDate.format(dayDate(b.start))) : fullDate.format(dayDate(b.start)));
+  const count = (n) => n.toLocaleString(LOCALE);
+  const withPm = list.some((b) => b.pm);
+  const kinds = withPm ? ['agents', 'pm'] : ['agents'];
+  const most = (f) => Math.max(...list.map(f));
+  const legend = (k) => el('span', `legend ${k}`, el('span'), t.who[k]);
+  return [
+    el('h4', '', t.sum.byDay[unit]),
+    chartHead(t.sum.doneChart, count(most((b) => b.done))),
+    ...chart(t.sum.doneChart, list, ['done'], count, label),
+    chartHead(t.sum.costChart, usd(most((b) => b.agents + b.pm)), withPm ? kinds.map(legend) : null),
+    ...chart(t.sum.costChart, list, kinds, usd, label),
+    el('details', '', el('summary', '', t.sum.table), table('values',
+      [t.sum.date, t.sum.doneChart, ...kinds.map((k) => t.who[k])],
+      list.map((b) => [label(b), count(b.done), ...kinds.map((k) => usd(b[k]))]))),
+  ];
+}
+
+function breakdown(data) {
+  const sides = ['agents', 'pm'].filter((who) => data[who]);
+  if (!sides.length) return [];
+  const kinds = ['input', 'output', 'cacheRead', 'cacheWrite'];
+  const total = (who, k) => data[who].models.reduce((sum, m) => sum + m[k], 0);
+  return [
+    el('h4', '', t.sum.breakdownTitle),
+    table('values', [t.sum.tokenKind, ...sides.map((who) => t.who[who]), t.who.all],
+      kinds.map((k) => [t[k], ...sides.map((who) => compact.format(total(who, k))), compact.format(sides.reduce((sum, who) => sum + total(who, k), 0))])),
+    ...sides.flatMap((who) => [el('p', 'note muted', t.byModel[who]), bars(data[who].models), el('details', '', el('summary', '', t.sum.tokensByModel), tokens(data[who].models))]),
+  ];
+}
+
+function topIssues(top) {
+  if (!top.length) return [];
+  return [el('h4', '', t.sum.topTitle), el('ol', 'top', ...top.map((i) => {
+    const b = el('button', 'rel');
+    b.type = 'button';
+    b.title = `#${i.n} ${i.title}`;
+    b.append(el('strong', 'num', `#${i.n}`), el('span', 'title', i.title), el('span', 'num', costText(i.cost, i.unpriced)));
+    b.addEventListener('click', () => {
+      jumping = true;
+      $('summary').close();
+      select(i.n, $('summaryOpen'));
+    });
+    return el('li', '', b);
+  }))];
+}
+
+function drawNumbers(data) {
+  const w = t.sum;
+  const none = data.records ? t.unavailable : t.noRecords;
+  const count = (n) => n.toLocaleString(LOCALE);
+  const empty = !data.agents && !data.pm;
+  const { perIssue } = data;
+  return [
+    el('dl', 'tiles main',
+      tile(w.done, count(data.done)),
+      tile(w.cost, empty ? none : costText(data.cost, false), data.unpriced && data.cost !== null ? t.partly : null),
+      tile(w.tokens, empty ? none : compact.format(data.tokens), null, empty ? '' : count(data.tokens)),
+      tile(w.time, data.agents ? duration(data.agents.activeMs) : none)),
+    el('dl', 'tiles',
+      tile(w.merged, count(data.merged)),
+      tile(w.agents, count(data.agentCount)),
+      tile(w.perCost, perIssue.costCount ? usd(perIssue.cost) : none, perIssue.costCount ? w.perNote(perIssue.costCount) : null),
+      tile(w.perTime, perIssue.timeCount ? duration(perIssue.time) : none, perIssue.timeCount ? w.perNote(perIssue.timeCount) : null)),
+    data.since ? el('p', 'note muted', `${w.since}: ${fullDate.format(data.since)}`) : null,
+    empty ? el('p', 'muted', w.empty) : null,
+    data.records ? el('p', 'note s-owner', t.records[data.records]) : null,
+    data.counted ? null : el('p', 'note s-owner', w.uncounted),
+    empty ? null : split(data.agents, data.pm, data.pmReading),
+    empty ? null : costNote(data),
+    data.countingMain ? null : el('p', 'note muted', t.pmOff),
+    data.saving ? null : el('p', 'note muted', w.savingOff),
+    ...daily(data.days),
+    data.days.short === null ? null : el('p', 'note muted', w.short(data.days.short, data.done)),
+    ...topIssues(data.top),
+    ...breakdown(data),
+    ...(empty ? [] : [w.dayNote, t.totalsNote, ...(data.countingMain ? [t.pmNote] : [])].map((text) => el('p', 'note muted', text))),
+  ];
+}
+
+async function openSummary() {
+  if (!state?.ready) return;
+  const turn = ++summaryTurn;
+  jumping = false;
+  const show = (...children) => $('numbers').replaceChildren(...children.filter(Boolean));
+  show(el('p', 'muted', t.sum.loading));
+  $('summary').showModal();
+  $('summary').scrollTop = 0;
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+    const res = await fetch(`/totals?repo=${REPO}&tz=${encodeURIComponent(zone)}`);
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    if (turn === summaryTurn && $('summary').open) show(...drawNumbers(data));
+  } catch {
+    if (turn === summaryTurn) show(el('p', 'note s-owner', t.sum.failed));
+  }
+}
+
+function setUpSummary() {
+  const dialog = $('summary');
+  $('summaryOpen').append(icon('summary'), t.summary);
+  $('summaryClose').prepend(icon('close'));
+  $('summaryOpen').addEventListener('click', openSummary);
+  $('summaryClose').addEventListener('click', () => dialog.close());
+  // A click outside closes it: one that both starts and ends on the backdrop, not a drag from inside.
+  const outside = (e) => {
+    const r = dialog.getBoundingClientRect();
+    return e.target === dialog && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+  };
+  let startedOutside = false;
+  dialog.addEventListener('pointerdown', (e) => { startedOutside = outside(e); });
+  dialog.addEventListener('click', (e) => { if (startedOutside && outside(e)) dialog.close(); });
+  dialog.addEventListener('close', () => { if (!jumping) $('summaryOpen').focus({ preventScroll: true }); });
+}
+
 // ---------- Notifications ----------
 
 let seenAlerts = null;
@@ -2371,6 +2643,8 @@ function render() {
     $('repo').sig = heading;
   }
   $('shareOpen').disabled = !state.loaded;
+  // Ready: GitHub and the local records have both been read once.
+  $('summaryOpen').disabled = !state.ready;
   if (state.roadmap) {
     if ($('roadmap').sig !== state.roadmap.title) $('roadmap').replaceChildren(external(state.roadmap.url, state.roadmap.title));
     $('roadmap').sig = state.roadmap.title;
@@ -2464,6 +2738,7 @@ $('close').addEventListener('click', closeDetail);
 // Escape closes an open dialog by itself, and then leaves the detail pane alone.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeDetail(); });
 setUpSharing();
+setUpSummary();
 setUpView();
 setUpSettings();
 $('toggleDone').addEventListener('click', () => toggleDone(false));
