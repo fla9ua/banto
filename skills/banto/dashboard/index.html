@@ -219,19 +219,34 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 .rel + .rel { margin-top: 1px; }
 #relations h3:not(:first-child) { margin-top: 8px; }
 #close { flex: none; }
-#share { width: min(720px, calc(100% - 20px)); max-height: calc(100dvh - 20px); overflow: auto; padding: 14px 16px; color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: 8px; overflow-wrap: anywhere; }
-#share::backdrop { background: rgb(0 0 0 / .55); }
-#share .head, .actions, fieldset > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-#share .head { justify-content: space-between; margin-bottom: 10px; }
-#share p { margin: 6px 0; }
+#share, #settings { width: min(720px, calc(100% - 20px)); max-height: calc(100dvh - 20px); overflow: auto; padding: 14px 16px; color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: 8px; overflow-wrap: anywhere; }
+#share::backdrop, #settings::backdrop { background: rgb(0 0 0 / .55); }
+#share .head, #settings .head, .actions, fieldset > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#share .head, #settings .head { justify-content: space-between; margin-bottom: 10px; }
+#share p, #settings p { margin: 6px 0; }
 #sharePicture { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 fieldset { border: 0; margin: 10px 0 0; padding: 0; min-width: 0; }
 legend { padding: 0; font-weight: 600; }
 fieldset > div { gap: 4px 18px; margin-top: 4px; }
 #share textarea { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; resize: vertical; }
 
+#settings { width: min(640px, calc(100% - 20px)); }
+#settingsList h3 { font-size: 12px; color: var(--muted); margin-top: 14px; }
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: start; padding: 8px 0; }
+.setting + .setting { border-top: 1px solid var(--line); }
+#settings .setting p { margin: 2px 0 0; }
+.setting select { min-height: 30px; }
+/* Stays in sight while the list scrolls on a small screen. */
+#settings #settingsStatus:not(:empty) { position: sticky; bottom: -14px; padding: 8px 0; background: var(--surface); border-top: 1px solid var(--line); }
+.setting select:disabled { color: var(--muted); border-color: var(--line); }
+.setting .waiting { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 6px; padding: 6px 10px; background: var(--sunken); border-left: 3px solid var(--owner); }
+#settings .waiting p { flex: 1 1 220px; min-width: 0; margin: 0; }
+.setting .waiting .icon { margin-right: 6px; vertical-align: text-bottom; }
+
 @media (max-width: 760px) {
   footer { text-align: left; padding-inline: 14px; }
+  .setting { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .setting select { justify-self: start; }
   body { display: block; height: auto; }
   header { padding: 10px 14px; gap: 8px; }
   .progress { flex-basis: 100%; }
@@ -273,6 +288,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   <div class="meta muted">
     <div class="tools">
       <button type="button" class="btn" id="shareOpen" aria-haspopup="dialog" disabled></button>
+      <button type="button" class="btn" id="settingsOpen" aria-haspopup="dialog"></button>
       <button type="button" class="btn" id="notify" hidden></button>
       <label><span data-i18n="language"></span> <select id="lang"></select></label>
     </div>
@@ -359,6 +375,20 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   <p class="note muted" data-i18n="shareXNote"></p>
   <p class="note" id="shareStatus" role="status"></p>
 </dialog>
+<dialog id="settings" aria-labelledby="settingsHeading">
+  <div class="head"><h2 id="settingsHeading" data-i18n="settings"></h2><button type="button" class="btn" id="settingsClose"><span data-i18n="close"></span></button></div>
+  <p class="muted" data-i18n="settingsIntro"></p>
+  <p class="s-owner" id="settingsNote" hidden></p>
+  <fieldset>
+    <legend data-i18n="settingsScope"></legend>
+    <div>
+      <label><input type="radio" name="scope" id="scopeAll" value="all" checked> <span data-i18n="settingsAll"></span></label>
+      <label><input type="radio" name="scope" id="scopeRepo" value="repo"> <span id="scopeRepoName"></span></label>
+    </div>
+  </fieldset>
+  <div id="settingsList"></div>
+  <p id="settingsStatus" role="status"></p>
+</dialog>
 <script>
 'use strict';
 // Icons are from Lucide (ISC License, Copyright (c) Lucide Icons and Contributors).
@@ -386,6 +416,7 @@ const ICONS = {
   minus: [['path', { d: 'M5 12h14' }]],
   fit: [['path', { d: 'M8 3H5a2 2 0 0 0-2 2v3' }], ['path', { d: 'M21 8V5a2 2 0 0 0-2-2h-3' }], ['path', { d: 'M3 16v3a2 2 0 0 0 2 2h3' }], ['path', { d: 'M16 21h3a2 2 0 0 0 2-2v-3' }]],
   share: [['circle', { cx: 18, cy: 5, r: 3 }], ['circle', { cx: 6, cy: 12, r: 3 }], ['circle', { cx: 18, cy: 19, r: 3 }], ['path', { d: 'm8.59 13.51 6.83 3.98' }], ['path', { d: 'm15.41 6.51-6.82 3.98' }]],
+  settings: [['path', { d: 'M10 5H3' }], ['path', { d: 'M12 19H3' }], ['path', { d: 'M14 3v4' }], ['path', { d: 'M16 17v4' }], ['path', { d: 'M21 12h-9' }], ['path', { d: 'M21 19h-5' }], ['path', { d: 'M21 5h-7' }], ['path', { d: 'M8 10v4' }], ['path', { d: 'M8 12H3' }]],
   save: [['path', { d: 'M12 15V3' }], ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }], ['path', { d: 'm7 10 5 5 5-5' }]],
   copy: [['rect', { x: 8, y: 8, width: 14, height: 14, rx: 2 }], ['path', { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' }]],
   read: [['path', { d: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z' }], ['path', { d: 'M14 2v5a1 1 0 0 0 1 1h5' }], ['path', { d: 'M10 9H8' }], ['path', { d: 'M16 13H8' }], ['path', { d: 'M16 17H8' }]],
@@ -435,6 +466,7 @@ const MESSAGES = {
     who: { agents: 'Agents', pm: 'PM (estimate)', all: 'Total' },
     byModel: { agents: 'Agents by model', pm: 'PM by model' },
     pmReading: 'Reading',
+    pmOff: 'The main conversation (PM) is not counted: it is turned off in the settings.',
     pmNote: 'PM is the main conversation of runs that launched agents for this repository, and is an estimate: each response goes to the repository of the Issue agent the conversation last launched, told or heard from (before the first one, to that first one), so other talk may be included. Its time runs alongside the agents’, so the two times are not added. Amounts on issues are agents only.',
     detail: 'Issue details',
     close: 'Close',
@@ -575,6 +607,41 @@ const MESSAGES = {
     shareX: 'Post on X',
     shareXNote: 'X does not attach the picture for you. Save or copy it, then paste it into the post. Nothing is posted until you do it on X.',
     footer: `${PRODUCT} on GitHub`,
+    settings: 'Settings',
+    settingsIntro: 'The starting values are fine as they are. You can change them at any time, here or by asking Claude.',
+    settingsScope: 'Change settings for',
+    settingsAll: 'All repositories',
+    setup: {
+      groups: { work: 'How work goes on', talk: 'Talking with you', records: 'Records' },
+      only: (repo) => `This repository only (${repo})`,
+      noRepo: 'This repository only (not available from GitHub)',
+      value: (on) => (on ? 'On' : 'Off'),
+      same: (on) => `Same as all (${on ? 'On' : 'Off'})`,
+      effect: (on, from) => `In effect here: ${on ? 'On' : 'Off'} (${from})`,
+      from: { start: 'starting value', all: 'set for all repositories', repo: 'set for this repository', launch: 'fixed at launch' },
+      launch: 'Fixed by an option given when the dashboard started, so it cannot be changed here.',
+      when: { now: 'A change takes effect right away.', issue: 'A change takes effect from the next issue.', merge: 'A change takes effect at the next push or merge.' },
+      waiting: 'Waiting to be turned off. Claude will ask you once in the Claude Code session; until then it stays on.',
+      keep: 'Keep it on',
+      loading: 'Loading.',
+      saved: (name) => `Saved: ${name}.`,
+      savedWaiting: (name) => `Saved, but not in effect yet: ${name}. Claude will ask you once in the Claude Code session.`,
+      locked: 'View only in this browser. Ask Claude in the session for the settings link and open it once; after that this address is enough. You can also just tell Claude what to change.',
+      noKey: `View only: ${PRODUCT} could not make its key file. Check the permissions of its folder (~/.banto). You can also tell Claude what to change.`,
+      problem: {
+        broken: 'settings.json is damaged. It was left as it is, and the starting values are in effect. Repair it or move it away to change settings.',
+        newer: `settings.json was written by another version of ${PRODUCT}. It was left as it is, and the starting values are in effect.`,
+        unreadable: 'settings.json cannot be read, so the starting values are in effect. Check its permissions.',
+      },
+      failed: {
+        locked: 'Not saved: this browser is not allowed to change settings.',
+        fixed: 'Not saved: this setting was fixed at launch.',
+        busy: 'Not saved: another program was changing the settings. Try again.',
+        repo: 'Not saved: GitHub has not said which repository this is.',
+        offline: 'Could not reach the dashboard. Check that it is still running.',
+        other: 'Not saved. Check the permissions of the folder and the free space.',
+      },
+    },
     sharing: {
       noRepo: '(not available from GitHub)',
       noTitles: '(nothing in progress)',
@@ -638,6 +705,7 @@ const MESSAGES = {
     who: { agents: '担当', pm: 'PM本体(推定)', all: '合計' },
     byModel: { agents: '担当のモデル別', pm: 'PM本体のモデル別' },
     pmReading: '読み込み中',
+    pmOff: 'PM本体の分は、設定でオフにしているため数えていません。',
     pmNote: 'PM本体は、このリポジトリの担当を起動した会話の分で、推定です。応答ごとに、直前に起動・指示・報告があったIssueの担当のリポジトリへ割り振ります(最初の担当より前は、その担当へ)。そのため、関係のない話も混ざります。時間は担当の時間と重なるので、足し合わせません。Issueごとの金額は担当の分だけです。',
     detail: 'Issueの詳細',
     close: '閉じる',
@@ -774,6 +842,41 @@ const MESSAGES = {
     shareX: 'Xに投稿する',
     shareXNote: 'Xには画像が自動で付きません。保存かコピーをして、投稿画面に貼り付けてください。Xで投稿するまで、何も投稿されません。',
     footer: `GitHubの${PRODUCT}`,
+    settings: '設定',
+    settingsIntro: '最初の値のままで使えます。ここからでも、Claudeに頼んでも、いつでも変えられます。',
+    settingsScope: '設定を変える範囲',
+    settingsAll: 'すべてのリポジトリ',
+    setup: {
+      groups: { work: '進め方', talk: 'やり取り', records: '記録' },
+      only: (repo) => `このリポジトリだけ(${repo})`,
+      noRepo: 'このリポジトリだけ(GitHubから取れません)',
+      value: (on) => (on ? 'オン' : 'オフ'),
+      same: (on) => `全体と同じ(${on ? 'オン' : 'オフ'})`,
+      effect: (on, from) => `ここで効いている値: ${on ? 'オン' : 'オフ'}(${from})`,
+      from: { start: '最初の値', all: 'すべてのリポジトリの設定', repo: 'このリポジトリの設定', launch: '起動時の指定で固定' },
+      launch: 'ダッシュボードの起動時の指定で固定されているため、ここでは変えられません。',
+      when: { now: '変えると、すぐ効きます。', issue: '変えると、次のIssueから効きます。', merge: '変えると、次のpushかマージから効きます。' },
+      waiting: 'オフにする確認待ちです。ClaudeがClaude Codeの画面で一度確かめるまで、オンのままです。',
+      keep: 'オンのままにする',
+      loading: '読み込んでいます。',
+      saved: (name) => `保存しました: ${name}`,
+      savedWaiting: (name) => `保存しましたが、まだ効いていません: ${name}。ClaudeがClaude Codeの画面で一度確かめます。`,
+      locked: 'このブラウザでは見るだけです。変えるには、Claude Codeの画面でClaudeに設定用のリンクを頼み、一度開いてください。次からは、いつものURLで変えられます。変えたい内容をClaudeに頼むこともできます。',
+      noKey: `鍵のファイルを作れなかったため、見るだけです。${PRODUCT}のフォルダ(~/.banto)の権限を確認してください。変えたい内容をClaudeに頼むこともできます。`,
+      problem: {
+        broken: 'settings.json が壊れています。ファイルはそのまま残し、最初の値で動いています。設定を変えるには、直すか、別の場所に移してください。',
+        newer: `settings.json は、別の版の${PRODUCT}が書いたものです。ファイルはそのまま残し、最初の値で動いています。`,
+        unreadable: 'settings.json を読めないため、最初の値で動いています。ファイルの権限を確認してください。',
+      },
+      failed: {
+        locked: '保存していません。このブラウザからは設定を変えられません。',
+        fixed: '保存していません。この設定は起動時の指定で固定されています。',
+        busy: '保存していません。ほかのプログラムが設定を変えている途中でした。もう一度試してください。',
+        repo: '保存していません。どのリポジトリか、GitHubからまだ取れていません。',
+        offline: 'ダッシュボードにつながりません。動いているか確認してください。',
+        other: '保存していません。フォルダの権限と空き容量を確認してください。',
+      },
+    },
     sharing: {
       noRepo: '(GitHubから取れません)',
       noTitles: '(作業中はありません)',
@@ -991,8 +1094,7 @@ function split(sum, pm, reading) {
   });
   return el('table', 'split', el('thead', '', el('tr', '', ...columns)), el('tbody', '',
     row('agents', sum, true, noRecords()),
-    row('pm', pm, true, reading ? t.pmReading : noRecords()),
-    row('all', all, false, noRecords())));
+    ...(state.countingMain ? [row('pm', pm, true, reading ? t.pmReading : noRecords()), row('all', all, false, noRecords())] : [])));
 }
 const bigFact = (label, value, extra) => el('div', '', el('dt', '', label),
   el('dd', '', el('strong', /\d/.test(value) ? 'big num' : 'big words', value), extra));
@@ -1506,13 +1608,13 @@ function renderSide() {
     .filter((i) => i.status === 'owner' || (talking.has(i.n) && i.status !== 'done' && i.status !== 'dropped'))
     .map((i) => {
       const r = talking.get(i.n);
-      return { n: i.n, title: i.title, state: r?.state, summary: r?.question, url: r?.url };
+      return { n: i.n, title: i.title, state: r?.state, summary: r?.question, url: r?.url, ask: state.answering ? t.answerLink : t.onGitHub };
     });
   keyed($('owner'), owner, (i) => i.n, () => el('li', '', cardButton('link'), el('div')), (li, i) => {
     const [button, more] = li.children;
     button.dataset.n = i.n;
     fill(button, el('span', 'mark s-owner', icon('owner'), `#${i.n}`), ' ', el('span', 'name', i.title));
-    const link = i.state === 'asked' && external(i.url, t.answerLink);
+    const link = i.state === 'asked' && external(i.url, i.ask);
     if (link) link.dataset.key = `answer-${i.n}`;
     fill(more,
       i.summary ? el('p', 'ask clamp', i.summary) : null,
@@ -1530,14 +1632,14 @@ function renderSide() {
   $('saveFailed').hidden = !state.saveFailed;
   $('saveFailed').textContent = state.saveFailed ? t.saveFailed : '';
   const { totals: sum, pm } = state;
-  swap($('totals'), [sum, pm, state.pmReading, state.records], () => (sum || pm ? [
+  swap($('totals'), [sum, pm, state.pmReading, state.records, state.countingMain], () => (sum || pm ? [
     split(sum, pm, state.pmReading),
     ...(sum ? [el('p', 'note muted', t.byModel.agents), bars(sum.models)] : []),
   ] : [el('p', 'muted', noRecords())]));
   $('totalsMore').hidden = !sum && !pm;
-  swap($('totalsDetail'), [sum?.models, pm?.models, state.pricesChecked], () => (sum || pm ? [
+  swap($('totalsDetail'), [sum?.models, pm?.models, state.pricesChecked, state.countingMain], () => (sum || pm ? [
     ...[['agents', sum], ['pm', pm]].flatMap(([who, u]) => (u ? [el('p', 'note muted', t.byModel[who]), tokens(u.models)] : [])),
-    costNote(), el('p', 'note muted', t.totalsNote), el('p', 'note muted', t.pmNote),
+    costNote(), el('p', 'note muted', t.totalsNote), el('p', 'note muted', state.countingMain ? t.pmNote : t.pmOff),
   ] : []));
 
   $('decisionsBox').hidden = !state.decisions.length;
@@ -2031,6 +2133,173 @@ function setUpSharing() {
     () => navigator.share({ files: [imageFile(picture)], text: sharedText() }), t.sharing.shareFailed));
 }
 
+// ---------- Settings ----------
+
+// This page's key for writing (see access.mjs). The browser keeps it so that a script can sign with it but not
+// read it, and only for this address and port. Without it the page is view only.
+const keyStore = (mode, act) => new Promise((ok, fail) => {
+  const opening = indexedDB.open(PRODUCT, 1);
+  opening.onupgradeneeded = () => opening.result.createObjectStore('keys');
+  opening.onerror = () => fail(opening.error);
+  opening.onsuccess = () => {
+    const change = opening.result.transaction('keys', mode);
+    const asked = act(change.objectStore('keys'));
+    change.oncomplete = () => { opening.result.close(); ok(asked.result); };
+    change.onabort = () => { opening.result.close(); fail(change.error); };
+  };
+});
+let pageKey = keyStore('readonly', (keys) => keys.get('page')).catch(() => null);
+
+async function send(path, body = '') {
+  const key = await pageKey;
+  const headers = body ? { 'Content-Type': 'application/json' } : {};
+  const method = body ? 'POST' : 'GET';
+  if (key) {
+    const { run } = await (await fetch('/whoami')).json();
+    const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+    const number = hex(crypto.getRandomValues(new Uint8Array(16)));
+    const signed = new TextEncoder().encode([run, number, method, path, body].join('\n'));
+    headers['X-Banto-Proof'] = `${number}.${hex(await crypto.subtle.sign('HMAC', key, signed))}`;
+  }
+  const res = await fetch(path, { method, headers, ...(body && { body }) });
+  return { ok: res.ok, data: await res.json() };
+}
+
+// The printed link ends in #settings&key=(ticket). It leaves the address at once; then the ticket is traded for the key.
+async function useLink() {
+  const [name, ticket] = location.hash.slice(1).split('&key=');
+  if (name !== 'settings') return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (ticket) {
+    const old = pageKey;
+    pageKey = (async () => {
+      try {
+        const res = await fetch('/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }) });
+        if (!res.ok) return old;
+        const text = atob((await res.json()).key.replaceAll('-', '+').replaceAll('_', '/'));
+        const key = await crypto.subtle.importKey('raw', Uint8Array.from(text, (c) => c.charCodeAt(0)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+        // Where nothing can be kept, the key lasts as long as the page.
+        await keyStore('readwrite', (keys) => keys.put(key, 'page')).catch(() => {});
+        return key;
+      } catch {
+        return old;
+      }
+    })();
+  }
+  openSettings();
+}
+
+let setup = null; // what the server last said about the settings
+let setupStamp;
+let sending = false;
+const setupPath = `/settings?repo=${REPO}`;
+const settingsScope = () => ($('scopeRepo').checked ? 'repo' : 'all');
+
+function openSettings() {
+  if (!$('settings').open) $('settings').showModal();
+  $('settingsStatus').textContent = setup ? '' : t.setup.loading;
+  loadSettings(true);
+}
+async function loadSettings(clear) {
+  try {
+    const { ok, data } = await send(setupPath);
+    if (!ok) throw new Error();
+    if (sending) return; // the answer to the change is newer
+    setup = data;
+    if (clear) $('settingsStatus').textContent = '';
+    drawSettings();
+  } catch {
+    $('settingsStatus').textContent = t.setup.failed.offline;
+  }
+}
+async function saveSetting(item, value) {
+  const scope = settingsScope();
+  sending = true;
+  let text;
+  try {
+    const { ok, data } = await send(setupPath, JSON.stringify({ key: item.key, value, scope }));
+    if (ok) {
+      setup = data;
+      const waiting = data.items.find((i) => i.key === item.key)[scope].waiting;
+      text = t.setup[waiting ? 'savedWaiting' : 'saved'](item.words[LANG].name);
+    } else text = t.setup.problem[data.error] ?? t.setup.failed[data.error] ?? t.setup.failed.other;
+  } catch {
+    text = t.setup.failed.offline;
+  }
+  sending = false;
+  $('settingsList').sig = null; // a refused choice goes back to what is set
+  drawSettings();
+  $('settingsStatus').textContent = text;
+}
+function settingRow(item, scope, writable) {
+  const { name, about } = item.words[LANG];
+  const { value, waiting } = item[scope];
+  const fixed = item.effective.from === 'launch';
+  const id = `setting-${item.key}`;
+  const choice = el('select');
+  const options = [[true, t.setup.value(true)], [false, t.setup.value(false)]];
+  if (scope === 'repo') options.unshift([null, t.setup.same(item.all.value)]);
+  choice.append(...options.map(([v, text]) => {
+    const option = el('option', '', text);
+    option.value = String(v);
+    return option;
+  }));
+  choice.value = String(value);
+  choice.disabled = !writable || fixed;
+  choice.dataset.key = item.key;
+  choice.setAttribute('aria-labelledby', id);
+  choice.setAttribute('aria-describedby', `${id}-about`);
+  choice.addEventListener('change', () => saveSetting(item, { true: true, false: false, null: null }[choice.value]));
+  const title = el('strong', '', name);
+  title.id = id;
+  const text = el('div', '', el('p', '', about), el('p', 'note muted', fixed ? t.setup.launch : t.setup.when[item.from]),
+    el('p', 'note', t.setup.effect(item.effective.value, t.setup.from[item.effective.from])));
+  text.id = `${id}-about`;
+  const row = el('li', 'setting', el('div', '', title, text), choice);
+  if (waiting) {
+    const keep = el('button', 'btn', t.setup.keep);
+    keep.type = 'button';
+    keep.disabled = !writable;
+    keep.dataset.key = `${item.key}-keep`;
+    // Choosing what is set now drops the change that waits.
+    keep.addEventListener('click', () => saveSetting(item, value));
+    row.append(el('div', 'waiting', el('p', 's-owner', icon('waiting'), t.setup.waiting), keep));
+  }
+  return row;
+}
+function drawSettings() {
+  if (!setup) return;
+  const { repo, problem, usable, unlocked, items } = setup;
+  $('scopeRepo').disabled = !repo;
+  if (!repo) $('scopeAll').checked = true;
+  $('scopeRepoName').textContent = repo ? t.setup.only(repo) : t.setup.noRepo;
+  const note = problem ? t.setup.problem[problem] : !usable ? t.setup.noKey : unlocked ? '' : t.setup.locked;
+  $('settingsNote').hidden = !note;
+  $('settingsNote').textContent = note;
+  const scope = settingsScope();
+  const writable = unlocked && !problem;
+  swap($('settingsList'), [items, scope, writable], () => [...new Set(items.map((i) => i.group))].flatMap((group) => [
+    el('h3', '', t.setup.groups[group]),
+    el('ul', '', ...items.filter((i) => i.group === group).map((i) => settingRow(i, scope, writable))),
+  ]));
+}
+function setUpSettings() {
+  $('settingsOpen').replaceChildren(icon('settings'), t.settings);
+  $('settingsClose').prepend(icon('close'));
+  $('settingsOpen').addEventListener('click', openSettings);
+  $('settingsClose').addEventListener('click', () => $('settings').close());
+  $('settings').addEventListener('close', () => $('settingsOpen').focus({ preventScroll: true }));
+  for (const id of ['scopeAll', 'scopeRepo']) $(id).addEventListener('change', () => { $('settingsStatus').textContent = ''; drawSettings(); });
+  window.addEventListener('hashchange', useLink);
+  useLink();
+}
+// Changed by Claude or another dashboard, or the repository has just become known.
+function followSettings() {
+  const now = JSON.stringify([state.settings, state.github?.name]);
+  if (now !== setupStamp && $('settings').open && !sending) loadSettings(false);
+  setupStamp = now;
+}
+
 // ---------- Notifications ----------
 
 let seenAlerts = null;
@@ -2192,10 +2461,11 @@ $('lang').addEventListener('change', (e) => {
 });
 $('close').prepend(icon('close'));
 $('close').addEventListener('click', closeDetail);
-// Escape closes the share dialog by itself, and then leaves the detail pane alone.
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('share').open) closeDetail(); });
+// Escape closes an open dialog by itself, and then leaves the detail pane alone.
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) closeDetail(); });
 setUpSharing();
 setUpView();
+setUpSettings();
 $('toggleDone').addEventListener('click', () => toggleDone(false));
 $('notify').addEventListener('click', switchNotify);
 $('repoSelect').addEventListener('change', (e) => { location.search = `?repo=${Number(e.target.value)}`; });
@@ -2223,6 +2493,7 @@ events.addEventListener('state', (e) => {
   render();
   notifyNew();
   showChecked();
+  followSettings();
 });
 events.addEventListener('tick', (e) => {
   githubAt = JSON.parse(e.data).githubAt;

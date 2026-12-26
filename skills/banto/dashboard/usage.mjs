@@ -1,11 +1,10 @@
 // Keeps the numbers of each agent (tokens, amounts, time) after Claude Code has deleted its record.
 // One small JSON file per agent and repository, and one per main conversation and repository
 // ("pm-" in front, so that an older version leaves it alone). Nothing else from a record is ever written.
-import { createHash, randomBytes } from 'node:crypto';
-import {
-  closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync,
-} from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import { replaceFile } from '../files.mjs';
 
 const VERSION = 1;
 const WRITE_EVERY_MS = 30_000; // at most one write per agent in this time, except when it has ended
@@ -99,7 +98,8 @@ export function fromFile(text) {
   }
 }
 
-export function createUsageStore(dir, { priceOf, checked, everyMs = WRITE_EVERY_MS, now = Date.now }) {
+// allowed(data) is asked before each write, so that turning saving off also stops what was still waiting.
+export function createUsageStore(dir, { priceOf, checked, everyMs = WRITE_EVERY_MS, now = Date.now, allowed = () => true }) {
   const files = new Map(); // file name -> { stamp, data | other | broken }
   const pending = new Map(); // file name -> data not yet written
   const written = new Map(); // file name -> time of the last attempt
@@ -143,35 +143,13 @@ export function createUsageStore(dir, { priceOf, checked, everyMs = WRITE_EVERY_
     }
   }
 
-  function replace(name, text) {
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const temp = join(dir, `.${name}.${process.pid}-${randomBytes(4).toString('hex')}.tmp`);
-    try {
-      const handle = openSync(temp, 'wx', 0o600);
-      try {
-        writeFileSync(handle, text);
-        fsyncSync(handle);
-      } finally {
-        closeSync(handle);
-      }
-      for (let tries = 1; ; tries++) {
-        try {
-          return renameSync(temp, join(dir, name));
-        } catch (e) {
-          // Windows refuses for a moment while another process has the file open.
-          if (tries >= 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
-          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-        }
-      }
-    } catch (e) {
-      try { unlinkSync(temp); } catch { /* never made */ }
-      throw e;
-    }
-  }
-
   // Everything from reading to renaming is synchronous, so a signal cannot stop it halfway.
   function write(name) {
     const fresh = pending.get(name);
+    if (!allowed(fresh)) {
+      combined.delete(name); // looked at afresh if saving is turned on again
+      return void pending.delete(name);
+    }
     const file = read(name);
     if (file?.other || file?.unreadable) return void pending.delete(name);
     const text = JSON.stringify(toFile(file?.data ? merge(file.data, fresh) : fresh));
@@ -180,7 +158,7 @@ export function createUsageStore(dir, { priceOf, checked, everyMs = WRITE_EVERY_
     try {
       // A broken file is moved aside, not deleted.
       if (file?.broken) renameSync(join(dir, name), join(dir, `${name}.broken-${now()}`));
-      replace(name, text);
+      replaceFile(dir, name, text);
       pending.delete(name);
       writeFailed = false;
     } catch {

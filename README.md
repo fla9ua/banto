@@ -89,12 +89,37 @@ The skill tells Claude to create issues, commit, push, open pull requests and **
 - production deploys, public releases, and changing a repository's visibility
 - billing, contracts, money transfers, and sending email or posting to outside services
 - anything irreversible, such as deleting data, rewriting history or force pushing
+- the first push and merge in each repository, once for both (this one is [a setting](#settings))
 - the first issue, push or merge in a repository that other people also use (the first one, not each one)
 - merging into main when that merge deploys to production
 
 Your `CLAUDE.md` and your earlier instructions (for example "don't merge, I will") take precedence. If there is no GitHub remote, Claude asks whether it may create a private repository.
 
 These are instructions to a model, not a technical barrier. What Claude can actually run is decided by Claude Code's permission settings and by your GitHub settings, such as branch protection.
+
+## Settings
+
+Press **Settings** on the dashboard to choose what Banto does, for all repositories or only for the one on screen. The first time, Claude gives you a link that opens this screen. The starting values are fine as they are, and Claude does not wait for you to choose. You can also just tell Claude, for example "turn off worktrees for this repository".
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-en-dark.png">
+  <img width="440" alt="The settings screen: five settings with what each does and which value is in effect; one waits for the user's agreement" src="docs/images/settings-en-light.png">
+</picture>
+
+| Setting | Name for `settings.mjs` | Starts as | A change takes effect |
+| --- | --- | --- | --- |
+| Work in parallel with worktrees | `worktrees` | On | from the next issue |
+| Ask before the first push and merge | `confirm_first_merge` | On | at the next push or merge |
+| Take decisions in issue comments | `comment_decisions` | On | from the next issue |
+| Save the numbers | `save_numbers` | On | right away |
+| Count the main conversation | `count_main` | On | right away |
+
+- **Turning off the question before the first push and merge** takes effect only after Claude has asked you once in the Claude Code session. Asking before anything irreversible is not a setting and cannot be turned off.
+- **Changing settings on the page needs that link once per browser and address.** It works once, within an hour. After that the usual URL is enough, also after a restart. Other browsers, and other users of the computer, can only look. If the page says "view only", ask Claude for the link.
+- **Launch options come first**: with `--no-save`, `--save-dir` or `BANTO_NO_SAVE`, saving is fixed and the screen says so. `BANTO_SAVE_DIR` only names the folder.
+- **Turning saving off** stops it at once and hides the saved numbers; the files stay. When you turn it on again, work whose records still exist is saved too, including work done in between.
+- **Turning off the main conversation** leaves its share out of the screen and of what is saved, and its records are not read (unless another repository on the same dashboard counts it). Files saved before stay.
+- They are kept in `~/.banto/settings.json`, which only you can read, next to `key`, the file that lets your browser change them. `BANTO_HOME` moves the whole folder. A damaged file is left as it is: Banto then uses the starting values and tells you. To shut out every browser that has used a link, delete `key` and restart the dashboard.
 
 ## Answer on GitHub
 
@@ -151,7 +176,7 @@ The dashboard reads:
 - Comments on issues and pull requests (those changed in the last 90 days), through `gh`, to show questions, your answers and the replies. They are kept in memory only, shown as short lines of plain text, and never included in shared pictures or text.
 - Worktrees, branches, the latest commits and the number of uncommitted files, through `git`
 
-It listens on `127.0.0.1` only, never writes to GitHub or your repository (comments are written by Claude, not by the dashboard), and collects no usage data. The one thing it writes is [the numbers it saves](#saved-numbers) on your computer. Its only network traffic of its own goes to GitHub through `gh`, which has [its own telemetry and opt-out](https://cli.github.com/telemetry). It has no login, so other users and programs on the same computer can open it.
+It listens on `127.0.0.1` only, never writes to GitHub or your repository (comments are written by Claude, not by the dashboard), and collects no usage data. It writes only on your computer: [the numbers it saves](#saved-numbers), and [the settings](#settings) with their key. Its only network traffic of its own goes to GitHub through `gh`, which has [its own telemetry and opt-out](https://cli.github.com/telemetry). It has no login, so other users and programs on the same computer can open it. They cannot change settings, which needs a key that only your account can read; programs that run as you can read it.
 
 This is about the dashboard. The work itself runs in Claude Code, which sends what Claude reads to the model as usual.
 
@@ -166,6 +191,7 @@ The main conversation is the PM: it delegates and reviews, and it can cost as mu
 - Responses already in an agent's numbers, or repeated in a resumed or forked conversation, count once.
 - Its time runs alongside the agents' time, so the two are not added up.
 - Amounts on issues, and in the shared picture and text, are **agents only**.
+- To leave it out, turn it off in [the settings](#settings).
 
 ## Saved numbers
 
@@ -176,8 +202,8 @@ Claude Code [deletes old records](https://code.claude.com/docs/en/claude-directo
 - **When**: only while the dashboard runs. Records that still exist are taken in when it starts; after that they are read every few seconds with a page open, about every 5 minutes without one, and once more when you stop it. **Run it once before they are deleted** to keep past work. Work whose record is deleted before the dashboard ever sees it is lost.
 - **Amounts** keep the price in the list on the day Banto first saved them; a later price change does not alter saved work. Work imported later is priced on the day of the import.
 - **What is not kept**: the work history (the steps of each agent) goes when the record goes. A renamed repository keeps its numbers.
-- **Turn it off** with `--no-save`, or set `BANTO_NO_SAVE=1` (for example under `env` in Claude Code's settings, so that it also applies when Claude starts the dashboard). Then nothing is written there or read from there.
-- **Delete** them by stopping the dashboard and removing the folder (`rm -r ~/.banto`). While records still exist, a running dashboard saves them again.
+- **Turn it off** in [the settings](#settings), or with `--no-save`, or set `BANTO_NO_SAVE=1` (for example under `env` in Claude Code's settings, so that it also applies when Claude starts the dashboard). Then no numbers are written there or read from there.
+- **Delete** them by stopping the dashboard and removing the folder (`rm -r ~/.banto/usage`). While records still exist, a running dashboard saves them again.
 
 ## Limitations
 
@@ -204,7 +230,7 @@ claude plugin uninstall banto@banto
 claude plugin marketplace remove banto
 ```
 
-The saved numbers stay in `~/.banto/` (or the folder you chose); delete it if you no longer want them. Claude Code may keep a cached copy in `~/.claude/plugins/cache/banto`; you can delete that folder. Issues, pull requests, branches and worktrees made while working stay where they are. To keep the plugin but turn it off, run `claude plugin disable banto@banto`.
+The settings and the saved numbers stay in `~/.banto/` (or the folder you chose); delete it if you no longer want them. Claude Code may keep a cached copy in `~/.claude/plugins/cache/banto`; you can delete that folder. Issues, pull requests, branches and worktrees made while working stay where they are. To keep the plugin but turn it off, run `claude plugin disable banto@banto`.
 
 ## License
 

@@ -131,7 +131,7 @@ function fakeRun(lang) {
     if (a.startsWith('api user')) return 'cook\n';
     if (a.includes('issues/comments')) return JSON.stringify([fakeComments(lang)]);
     if (a.startsWith('api')) return '4000';
-    return JSON.stringify({ nameWithOwner: 'example/recipes', url: 'https://github.com/example/recipes', visibility: 'PRIVATE' });
+    return JSON.stringify({ id: 'R_example', nameWithOwner: 'example/recipes', url: 'https://github.com/example/recipes', visibility: 'PRIVATE' });
   };
 }
 
@@ -208,11 +208,21 @@ async function closeUps(page, url, tag) {
   await cut('issue-history', pane.x, history.y - 1, pane.width, relations.y + relations.height + 12 - history.y);
 }
 
+// The settings, with one change waiting for the user's agreement.
+async function settingsPicture(page, link, path) {
+  await page.goto(link);
+  await page.waitForSelector('#scopeRepo:not([disabled])');
+  await page.locator('[data-key="confirm_first_merge"]').selectOption('false');
+  await page.waitForSelector('.setting .waiting');
+  await page.evaluate(() => { document.getElementById('settingsStatus').textContent = ''; document.activeElement.blur(); });
+  await page.locator('#settings').screenshot({ path });
+}
+
 const browser = await chromium.launch({ channel: process.env.BROWSER || 'chromium' });
 for (const lang of ['en', 'ja']) {
   const projectsDir = await mkdtemp(join(tmpdir(), 'banto-demo-'));
   await fakeRecords(projectsDir, lang);
-  const { server } = createDashboard({ repos: ['/work/recipes'], run: fakeRun(lang), projectsDir, localMs: 500, githubMs: 800 });
+  const { server, link: linkTo } = createDashboard({ repos: ['/work/recipes'], run: fakeRun(lang), projectsDir, home: join(projectsDir, 'home'), localMs: 500, githubMs: 800 });
   const url = `http://127.0.0.1:${await listen(server, port)}/`;
   for (const scheme of ['light', 'dark']) {
     const context = await browser.newContext({
@@ -225,6 +235,7 @@ for (const lang of ['en', 'ja']) {
       deviceScaleFactor: 1.6, reducedMotion: 'reduce',
     });
     await closeUps(await close.newPage(), url, `${lang}-${scheme}`);
+    await settingsPicture(await close.newPage(), linkTo(url), `${out}settings-${lang}-${scheme}.png`);
     await close.close();
     // Without this the notification button reads "blocked".
     await context.grantPermissions(['notifications'], { origin: new URL(url).origin });

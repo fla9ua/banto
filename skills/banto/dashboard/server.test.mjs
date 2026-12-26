@@ -497,7 +497,7 @@ test('starting the server serves the page, and a second start reuses it', { time
   const port = await listen(free, 0);
   await new Promise((ok) => free.close(ok));
   // Never the real ~/.banto.
-  const env = { ...process.env, LANG: 'C', LC_ALL: '', LC_MESSAGES: '', BANTO_SAVE_DIR: join(repo, 'saved'), BANTO_NO_SAVE: '' };
+  const env = { ...process.env, LANG: 'C', LC_ALL: '', LC_MESSAGES: '', BANTO_HOME: join(repo, 'home'), BANTO_SAVE_DIR: '', BANTO_NO_SAVE: '' };
   const child = spawn(process.execPath, [SERVER, repo, '--port', String(port)], { env });
   t.after(async () => {
     const exited = new Promise((ok) => child.once('exit', ok));
@@ -525,7 +525,11 @@ test('starting the server serves the page, and a second start reuses it', { time
   const again = await new Promise((ok, fail) => {
     execFile(process.execPath, [SERVER, repo, '--port', String(port)], { env, timeout: 30_000 }, (e, stdout) => (e ? fail(e) : ok(stdout)));
   });
-  assert.equal(again.trim(), `${PRODUCT} dashboard is already running: ${url}`);
+  assert.equal(again.split('\n')[0], `${PRODUCT} dashboard is already running: ${url}`);
+  // Each start prints a fresh link for changing settings, also when the dashboard was already there.
+  const links = [output, again].map((text) => /http:\S+#settings&key=(\S+)/.exec(text)[1]);
+  assert.notEqual(links[0], links[1]);
+  assert.match(output, /No settings yet/);
 });
 
 // ---------- Costs (expected values are worked out by hand from the price list) ----------
@@ -614,7 +618,7 @@ test('every sharing word the page uses has a message', async () => {
 });
 
 test('no text is written into the markup, and Japanese stays in the Japanese tables', async () => {
-  for (const name of ['./index.html', './server.mjs']) {
+  for (const name of ['./index.html', './server.mjs', './access.mjs', '../settings.mjs']) {
     const rest = (await source(name)).replace(/\/\/ ja:start[\s\S]*?\/\/ ja:end/g, '');
     assert.doesNotMatch(rest, /[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]/, name);
   }

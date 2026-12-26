@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Local dashboard for Banto progress. It only reads GitHub and the local repositories;
-// the one thing it writes is the numbers of each agent (see usage.mjs).
+// it writes only to Banto's own folder: the numbers of each agent (usage.mjs), the settings (../settings.mjs)
+// and the key that lets the user's browser change them (access.mjs).
 // Usage: node server.mjs [repository-path...] [--port 4777] [--open] [--save-dir DIR | --no-save]
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -11,7 +12,9 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
 import { decisionLines, decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment } from '../comments.mjs';
+import { change, homeOf, openSettings, viewOf } from '../settings.mjs';
 import { runGh, SIGNED_OUT } from '../gh.mjs';
+import { createAccess, loadKey, ticketFor } from './access.mjs';
 import { createMainReader, mainUsageOf } from './pm.mjs';
 import { addUsage, agentKey, createUsageStore, REPO_ID } from './usage.mjs';
 
@@ -692,7 +695,7 @@ const PR_FIELDS = 'number,title,state,headRefName,headRefOid,isDraft,statusCheck
 // Claude Code keeps its records under CLAUDE_CONFIG_DIR when that is set.
 export const projectsDirOf = (env = process.env) => join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
 
-export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS }) {
+export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, saves = () => true, countsMain = () => true, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS }) {
   // Comments stay in memory only.
   const comments = new Map();
   let self = null;
@@ -701,6 +704,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
   let olderMark; // not looked for yet
   let commentsAt = 0;
   const matched = new Map();
+  const saving = () => !!store && saves(github.id);
   let ready = false;
   const github = { issues: [], prs: [], at: null, error: null, id: null, name: null, url: null, public: false, remaining: null };
   let viewedAt = 0;
@@ -782,14 +786,19 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
 
   // The first read of long conversations takes a while, so it goes on behind the screen.
   async function refreshMain(agents, waitMs) {
+    if (!countsMain(github.id)) {
+      main = [];
+      mainReading = true; // for when it is turned on
+      return;
+    }
     mainScan ??= readMain().catch(() => []).finally(() => { mainScan = null; });
     let timer;
     const conversations = await Promise.race([mainScan, ...(Number.isFinite(waitMs) ? [new Promise((ok) => { timer = setTimeout(ok, waitMs, null); })] : [])]);
     clearTimeout(timer);
-    if (!conversations) return;
+    if (!conversations || !countsMain(github.id)) return;
     const mine = new Set(agents.map((a) => (a.saved ? a.id.slice('saved-'.length) : agentKey(a.id))));
     main = mainUsageOf(conversations, { mine, counted: readAgents.responses?.() });
-    if (store && github.id) main = store.combineMain({ repo: github.name, repoId: github.id }, main);
+    if (saving() && github.id) main = store.combineMain({ repo: github.name, repoId: github.id }, main);
     mainReading = false;
   }
 
@@ -814,7 +823,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
         return [];
       });
       // Until GitHub has said which repository this is, nothing is saved or shown from saved files.
-      if (store && github.id) agents = store.combine({ repo: github.name, repoId: github.id }, agents);
+      if (saving() && github.id) agents = store.combine({ repo: github.name, repoId: github.id }, agents);
       local = { worktrees, agents, error: null, records: context.records ?? null };
       await refreshMain(agents, wait);
     } catch (e) {
@@ -850,15 +859,16 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     githubError: github.error,
     localError: local.error,
     records: local.records,
-    saving: !!store,
-    saveFailed: !!store?.failed(),
-    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main, mainReading, comments: [...comments.values()], olderMark }),
+    saving: saving(),
+    saveFailed: saving() && store.failed(),
+    countingMain: countsMain(github.id),
+    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), comments: [...comments.values()], olderMark }),
   });
 
   // While signed out, keep looking often, so that the page comes back soon after signing in.
   const githubDelay = () => (!SIGNED_OUT.includes(github.error?.kind) && github.remaining !== null && github.remaining < 500 ? 120_000 : 15_000);
 
-  return { refreshGithub, refreshLocal, snapshot, history, name, githubDelay, githubAt: () => github.at, identify };
+  return { refreshGithub, refreshLocal, snapshot, history, name, githubDelay, githubAt: () => github.at, identify, identity: () => (github.id ? { id: github.id, name: github.name } : null) };
 }
 
 // ---------- Serving ----------
@@ -894,27 +904,41 @@ function contentSecurityPolicy(html) {
   return `default-src 'none'; script-src ${hash('script')}; style-src ${hash('style')}; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
-// Which folder a server saves to, without telling the folder.
-const storeKey = (saveDir) => (saveDir ? createHash('sha256').update(resolve(saveDir)).digest('hex').slice(0, 16) : '');
+// Where a server saves and what was fixed at launch, without telling the folders.
+const storeKey = ({ saveDir = null, home = null, fixed = {} } = {}) => (saveDir || home
+  ? createHash('sha256').update(JSON.stringify([saveDir && resolve(saveDir), home && resolve(home), fixed])).digest('hex').slice(0, 16) : '');
 
 // repos are only those given at startup; the page can choose them by number only.
 // ids, version and saveDir let a later start recognize this server (see findRunning).
-// Nothing is saved unless saveDir is given.
-export function createDashboard({ repo, repos = [repo], ids = repos, version = '', saveDir = null, importMs = IMPORT_MS, ...options }) {
-  const store = saveDir ? createUsageStore(saveDir, { priceOf: costOf, checked: PRICES_CHECKED }) : null;
+// Nothing is saved unless saveDir is given. home holds the settings and the key; without it nobody can change settings.
+// fixed holds settings given at launch ({ save_numbers: false }), which come before the file.
+export function createDashboard({ repo, repos = [repo], ids = repos, version = '', saveDir = null, home = null, fixed = {}, importMs = IMPORT_MS, ...options }) {
+  const settings = openSettings(home);
+  let key = null;
+  try { key = home && loadKey(home); } catch { /* the page is then view only */ }
+  const access = createAccess(key);
+  const saves = (repoId) => fixed.save_numbers ?? settings.value('save_numbers', repoId);
+  // Until the repository is known, one that has it turned off could be this one.
+  const countsMain = (repoId) => settings.value('count_main', repoId) && (!!repoId || !settings.anyRepo('count_main', false));
+  const store = saveDir ? createUsageStore(saveDir, { priceOf: costOf, checked: PRICES_CHECKED, allowed: ({ repoId, session }) => saves(repoId) && (!session || countsMain(repoId)) }) : null;
   const readAgents = createAgentReader(options.projectsDir ?? projectsDirOf());
   const readMain = createMainReader(options.projectsDir ?? projectsDirOf());
   const clients = new Set();
   const send = (res, event, data) => res.write(`event: ${event}\ndata: ${data}\n\n`);
 
   const targets = repos.map((path, id) => {
-    const collector = createCollector({ ...options, repo: path, readAgents, readMain, store });
+    const collector = createCollector({ ...options, repo: path, readAgents, readMain, store, saves, countsMain });
     const viewers = new Set();
     let last = null;
     const list = () => targets.map((t) => t.collector.name());
     const message = (json) => JSON.stringify({ ...JSON.parse(json), repos: list(), repoId: id, githubAt: collector.githubAt() });
     function publish() {
-      const json = JSON.stringify(collector.snapshot());
+      // The stamp tells an open settings screen that something else has changed the file.
+      const json = JSON.stringify({
+        ...collector.snapshot(), settings: settings.read().stamp,
+        // While it is off, nobody reads an answer written on GitHub, so the page does not ask for one.
+        answering: settings.value('comment_decisions', collector.identity()?.id),
+      });
       if (json === last) return;
       last = json;
       const data = message(json);
@@ -949,8 +973,23 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       await collector.identify();
       await collector.refreshLocal(Infinity);
     }
-    return { collector, watch, collect, wanted };
+    return { collector, watch, collect, wanted, publish };
   });
+
+  function redeemed(ticket, port) {
+    const pageKey = access.redeem(String(ticket), port);
+    // The link opens the settings, so the user has now seen them.
+    if (pageKey) try { settings.start(); } catch { /* the screen says why it cannot save */ }
+    return pageKey;
+  }
+  // Only a known setting, a value it can have, and the repository the page shows.
+  function writeSetting({ key: name, value, scope, ...rest }, repo) {
+    const fail = (kind) => { throw Object.assign(new Error(kind), { kind }); };
+    if (Object.keys(rest).length || !['all', 'repo'].includes(scope)) fail('invalid');
+    if (Object.hasOwn(fixed, name)) fail('fixed');
+    if (scope === 'repo' && !repo) fail('repo');
+    settings.update((data) => change(data, { key: name, value, repo: scope === 'repo' ? repo : null }));
+  }
 
   const server = createServer(async (req, res) => {
     const headers = {
@@ -961,20 +1000,45 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     };
     const reply = (code, type, body, extra) => res.writeHead(code, { ...headers, 'Content-Type': `${type}; charset=utf-8`, ...extra }).end(body);
     if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(req.headers.host ?? '')) return reply(403, 'text/plain', 'forbidden host');
-    if (req.method !== 'GET') return reply(405, 'text/plain', 'method not allowed', { Allow: 'GET' });
     const [path, query] = req.url.split('?');
+    const writable = path === '/settings' || path === '/unlock';
+    if (req.method !== 'GET' && !(req.method === 'POST' && writable)) return reply(405, 'text/plain', 'method not allowed', { Allow: writable ? 'GET, POST' : 'GET' });
     if (path === '/') {
       // Browsers hash inline blocks with LF endings, so a CRLF checkout (Windows) must be normalized.
       const html = lf(await readFile(new URL('./index.html', import.meta.url), 'utf8'))
         .replaceAll('{{product}}', PRODUCT).replaceAll('{{productUrl}}', PRODUCT_URL);
       return reply(200, 'text/html', html, { 'Content-Security-Policy': contentSecurityPolicy(html) });
     }
-    if (path === '/whoami') return reply(200, 'application/json', JSON.stringify({ app: PRODUCT, version, repos: ids, store: storeKey(saveDir) }));
-    if (path !== '/events' && path !== '/history') return reply(404, 'text/plain', 'not found');
+    if (path === '/whoami') return reply(200, 'application/json', JSON.stringify({ app: PRODUCT, version, repos: ids, store: storeKey({ saveDir, home, fixed }), run: access.run }));
+    const json = (code, body) => reply(code, 'application/json', JSON.stringify(body), code >= 400 ? { Connection: 'close' } : {});
+    if (path === '/unlock' && req.method === 'POST') {
+      const { body, refused } = await access.accept(req, { open: true });
+      if (refused) return json(refused[0], { error: refused[1] });
+      const pageKey = redeemed(body.ticket, req.socket.localPort);
+      return pageKey ? json(200, { key: pageKey }) : json(403, { error: 'locked' });
+    }
+    if (!['/events', '/history', '/settings'].includes(path)) return reply(404, 'text/plain', 'not found');
     const params = new URLSearchParams(query);
     const id = params.get('repo') ?? '0';
     const target = /^\d+$/.test(id) ? targets[Number(id)] : undefined;
     if (!target) return reply(404, 'text/plain', 'not found');
+    if (path === '/settings') {
+      const repo = target.collector.identity();
+      const view = (proven) => {
+        const { data, problem } = settings.read();
+        return { repo: repo?.name ?? null, problem, usable: access.usable, unlocked: proven, items: viewOf(data, repo?.id, fixed) };
+      };
+      if (req.method === 'GET') return json(200, view(access.proven(req)));
+      const { body, refused } = await access.accept(req);
+      if (refused) return json(refused[0], { error: refused[1] });
+      try {
+        writeSetting(body, repo);
+      } catch (e) {
+        return json(e.kind === 'invalid' ? 400 : 409, { error: e.kind ?? 'failed' });
+      }
+      for (const t of targets) t.publish();
+      return json(200, view(true));
+    }
     if (path === '/history') return reply(200, 'application/json', JSON.stringify(target.collector.history(Number(params.get('n')))));
 
     res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8' });
@@ -1008,8 +1072,13 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     });
   }
 
-  return { server, clients, finish };
+  // The link that lets a browser change settings, or null when there is no key.
+  const link = (url) => key && settingsLink(key, url);
+  return { server, clients, finish, link, settings };
 }
+
+// The ticket sits behind the #, which browsers do not send, and the page takes it out of the address at once.
+export const settingsLink = (key, url) => `${url}#settings&key=${ticketFor(key, Number(new URL(url).port))}`;
 
 export function listen(server, port) {
   return new Promise((ok, fail) => {
@@ -1033,7 +1102,9 @@ const MESSAGES = {
     repos: 'Repositories: ',
     stop: 'Press Ctrl+C to stop',
     saving: (dir) => `Time, tokens and amounts are saved in: ${dir}`,
-    notSaving: 'Saving is off: nothing is written',
+    notSaving: 'Saving is off: no numbers are written',
+    link: (url) => `To change settings on the page, open this link (it works once, within an hour): ${url}`,
+    first: 'No settings yet. The starting values are in effect.',
     running: (url) => `${PRODUCT} dashboard is already running: ${url}`,
     older: (url) => `An older version of the dashboard is still running at ${url}. Stop that process.`,
     port: '--port must be a number from 0 to 65535',
@@ -1048,7 +1119,9 @@ const MESSAGES = {
     repos: '対象: ',
     stop: '終了は Ctrl+C',
     saving: (dir) => `所要時間・トークン・金額の保存先: ${dir}`,
-    notSaving: '保存はオフです(何も書き込みません)',
+    notSaving: '保存はオフです(数字を書き込みません)',
+    link: (url) => `画面で設定を変えるには、このリンクを開いてください(1回だけ、1時間以内): ${url}`,
+    first: '設定はまだありません。最初の値で動いています。',
     running: (url) => `${PRODUCT} ダッシュボードは起動済みです: ${url}`,
     older: (url) => `古い版のダッシュボードが ${url} で動いています。そのプロセスを終了してください。`,
     port: '--port は 0 から 65535 の数で指定してください',
@@ -1070,8 +1143,14 @@ export function terminalLanguage(env = process.env, platform = process.platform,
 // Where the numbers are saved, or null when saving is off. Arguments come before the environment.
 export function saveDirOf(values = {}, env = process.env) {
   if (values['no-save'] || (!values['save-dir'] && env.BANTO_NO_SAVE)) return null;
-  const dir = values['save-dir'] || env.BANTO_SAVE_DIR || join(homedir(), '.banto', 'usage');
+  const dir = values['save-dir'] || env.BANTO_SAVE_DIR || join(homeOf(env), 'usage');
   return resolve(dir.replace(/^~(?=$|[\\/])/, homedir()));
+}
+
+// Whether saving was decided at launch. BANTO_SAVE_DIR only names the folder, so the setting still counts.
+export function fixedOf(values = {}, env = process.env) {
+  if (saveDirOf(values, env) === null) return { save_numbers: false };
+  return values['save-dir'] ? { save_numbers: true } : {};
 }
 
 export const openCommand = (platform, url) => {
@@ -1108,7 +1187,7 @@ const probe = (port) => new Promise((ok) => {
 
 // Looks where listen() could have put a dashboard for a server that already shows all these repositories.
 // Returns { url } for the same version, { older } for another version, or {}.
-export async function findRunning(port, ids, version, saveDir = null) {
+export async function findRunning(port, ids, version, places) {
   if (!port) return {};
   const ports = Array.from({ length: PORT_TRIES + 1 }, (_, i) => port + i).filter((p) => p <= 65535);
   const found = (await Promise.all(ports.map(probe))).filter((s) => s && ids.every((id) => s.repos.includes(id)));
@@ -1117,7 +1196,7 @@ export async function findRunning(port, ids, version, saveDir = null) {
     return `http://127.0.0.1:${s.port}/${at ? `?repo=${at}` : ''}`;
   };
   // A server of this version that saves elsewhere (or not at all) is neither reused nor called older.
-  const same = found.find((s) => s.version === version && s.store === storeKey(saveDir));
+  const same = found.find((s) => s.version === version && s.store === storeKey(places));
   if (same) return { url: link(same) };
   const older = found.find((s) => s.version !== version);
   return older ? { older: link(older) } : {};
@@ -1125,7 +1204,7 @@ export async function findRunning(port, ids, version, saveDir = null) {
 
 // Identifies the code on disk, so that an updated plugin does not defer to the old server.
 export const codeVersion = () => createHash('sha256')
-  .update(['server.mjs', 'usage.mjs', 'pm.mjs', 'index.html', '../comments.mjs', '../gh.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
+  .update(['server.mjs', 'usage.mjs', 'pm.mjs', 'access.mjs', 'index.html', '../comments.mjs', '../settings.mjs', '../files.mjs', '../gh.mjs'].map((f) => lf(readFileSync(new URL(f, import.meta.url), 'utf8'))).join('\0'))
   .digest('hex').slice(0, 16);
 
 // Terminal columns of a label; CJK characters take two.
@@ -1164,12 +1243,14 @@ async function main(msg) {
   };
   const version = codeVersion();
   const saveDir = saveDirOf(values);
-  const running = await findRunning(port, ids, version, saveDir);
+  const places = { saveDir, home: homeOf(), fixed: fixedOf(values) };
+  const running = await findRunning(port, ids, version, places);
   if (running.url) {
     console.log(msg.running(running.url));
+    try { console.log(msg.link(settingsLink(loadKey(places.home), running.url))); } catch { /* the page says it is view only */ }
     return open(running.url);
   }
-  const dashboard = createDashboard({ repos, ids, version, saveDir });
+  const dashboard = createDashboard({ repos, ids, version, ...places });
   const actual = await listen(dashboard.server, port)
     .catch((e) => { throw new Error(msg.failed(e.message)); });
   // Write what is still waiting before stopping.
@@ -1178,7 +1259,11 @@ async function main(msg) {
     process.once(signal, () => dashboard.finish().finally(() => process.exit(128 + number)));
   }
   const url = `http://127.0.0.1:${actual}/`;
-  console.log(`${msg.started(url)}\n${msg.repos}${repos.join(`\n${' '.repeat(columns(msg.repos))}`)}\n${saveDir ? msg.saving(saveDir) : msg.notSaving}\n${msg.stop}`);
+  console.log(`${msg.started(url)}\n${msg.repos}${repos.join(`\n${' '.repeat(columns(msg.repos))}`)}\n${saveDir && (places.fixed.save_numbers ?? dashboard.settings.value('save_numbers')) ? msg.saving(saveDir) : msg.notSaving}`);
+  if (!dashboard.settings.read().exists) console.log(msg.first);
+  const link = dashboard.link(url);
+  if (link) console.log(msg.link(link));
+  console.log(msg.stop);
   if (running.older) console.log(msg.older(running.older));
   open(url);
 }
