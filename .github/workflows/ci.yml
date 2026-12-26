@@ -18,9 +18,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux covers the oldest supported Node and a newer one. macOS runs on pushes to main only,
-        # because its runners can take long to start.
-        include: ${{ fromJSON(github.event_name == 'push' && '[{"os":"ubuntu-latest","node":"22.18.0"},{"os":"ubuntu-latest","node":"24"},{"os":"windows-latest","node":"24"},{"os":"macos-latest","node":"24"}]' || '[{"os":"ubuntu-latest","node":"22.18.0"},{"os":"ubuntu-latest","node":"24"},{"os":"windows-latest","node":"24"}]') }}
+        # The oldest supported Node and a newer one. macOS is not here, because its runners take long to start:
+        # .github/release.sh runs the tests on the maintainer's Mac.
+        include:
+          - { os: ubuntu-latest, node: 22.18.0 }
+          - { os: ubuntu-latest, node: 24 }
+          - { os: windows-latest, node: 24 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:

@@ -19,6 +19,7 @@ bad=$(gh api "repos/{owner}/{repo}/commits/HEAD/check-runs?per_page=100" --jq '[
 [ -z "$bad" ] || fail "CI has not passed: $bad"
 seen=$(gh api "repos/{owner}/{repo}/commits/HEAD/check-runs?per_page=100" --jq '[.check_runs[] | select(.name | startswith("check "))] | length')
 [ "$seen" -ge 3 ] || fail 'CI has not run on this commit'
+node --test > /dev/null || fail 'the tests fail on this computer'
 
 if [ "${1:-}" = --dry-run ]; then
   claude plugin tag --dry-run
