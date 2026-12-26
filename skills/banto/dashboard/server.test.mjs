@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
-import { appendFile, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import {
-  addRow, buildState, ciState, countChecks, createAgentReader, criteriaOf, kindOfTool, plainText, recentActivity, createDashboard, describeTool, newRecord, nextSteps, totalSpan, usageOf,
-  issueOfBranch, listen, matchIssue, parseWorktrees, promptOf, statusOf, summarizeTail,
-  codeVersion, costOf, createCollector, recordsOf, todoOf, findRunning, MESSAGES as TERMINAL, openCommand, PRODUCT, PRODUCT_URL, projectsDirOf, terminalLanguage,
-} from './server.mjs';
+import { createCollector, projectsDirOf } from './collect.mjs';
+import { PRODUCT, PRODUCT_URL } from './config.mjs';
+import { createDashboard } from './http.mjs';
+import { ciState, countChecks, criteriaOf, plainText, totalSpan, issueOfBranch, matchIssue, parseWorktrees, statusOf, todoOf } from './judge.mjs';
+import { usageOf, costOf } from './prices.mjs';
+import { addRow, createAgentReader, kindOfTool, describeTool, newRecord, promptOf, summarizeTail } from './records.mjs';
+import { PAGE_FILES, SERVER_FILES } from './served.mjs';
+import { listen, codeVersion, findRunning, MESSAGES as TERMINAL, openCommand, terminalLanguage } from './server.mjs';
+import { buildState, recentActivity, nextSteps, recordsOf } from './state.mjs';
 
 const SERVER = fileURLToPath(new URL('./server.mjs', import.meta.url));
 
@@ -164,7 +168,8 @@ test('serving: rejects other hosts, GET only, sends no bodies or conversations, 
 
   const page = await get(port, '/', { host: `localhost:${port}` });
   assert.equal(page.res.statusCode, 200);
-  assert.match(page.res.headers['content-security-policy'], /default-src 'none'; script-src 'sha256-/);
+  assert.match(page.res.headers['content-security-policy'], /^default-src 'none'; script-src 'self'; style-src 'self';/);
+  assert.doesNotMatch(page.res.headers['content-security-policy'], /unsafe/);
   assert.equal(page.res.headers['access-control-allow-origin'], undefined);
   for (const host of ['evil.example', `127.0.0.1.evil.example:${port}`, `[::1]:${port}`]) {
     assert.equal((await get(port, '/events', { host })).res.statusCode, 403, host);
@@ -183,10 +188,35 @@ test('serving: rejects other hosts, GET only, sends no bodies or conversations, 
   assert.equal(calls, stopped);
 });
 
-test('the page script has no syntax errors', async () => {
-  const html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
-  const script = /<script>([\s\S]*)<\/script>/.exec(html)[1];
-  assert.doesNotThrow(() => new Function(script));
+test('the page scripts have no syntax errors', () => {
+  for (const name of PAGE_FILES.filter((f) => f.endsWith('.js'))) {
+    const file = fileURLToPath(new URL(name, import.meta.url));
+    assert.doesNotThrow(() => execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' }), name);
+  }
+});
+
+test('the server hands out the listed files only, each with its type', async (t) => {
+  const { server } = createDashboard({ repos: ['/x'] });
+  const port = await listen(server, 0);
+  t.after(() => server.close());
+  for (const name of PAGE_FILES) {
+    const { res, body } = await get(port, name === 'index.html' ? '/' : `/${name}`);
+    const type = { html: 'text/html', css: 'text/css', js: 'text/javascript' }[name.split('.').at(-1)];
+    assert.deepEqual([res.statusCode, res.headers['content-type'], res.headers['x-content-type-options'], res.headers['cache-control']],
+      [200, `${type}; charset=utf-8`, 'nosniff', 'no-store'], name);
+    assert.doesNotMatch(body, /\{\{\w+\}\}/, name);
+  }
+  for (const path of ['/index.html', '/page', '/page/', '/page/none.js', '/page/../server.mjs', '/page/%2e%2e/server.mjs', '/server.mjs', '/served.mjs', '/constructor']) {
+    assert.equal((await get(port, path)).res.statusCode, 404, path);
+  }
+  assert.equal((await get(port, '/page/main.js', { host: 'evil.example' })).res.statusCode, 403);
+});
+
+test('every file of the dashboard is listed, so none is left out of serving or of codeVersion', async () => {
+  const names = async (dir) => (await readdir(new URL(dir, import.meta.url), { withFileTypes: true })).filter((e) => e.isFile()).map((e) => e.name);
+  const code = (list) => list.filter((n) => n.endsWith('.mjs') && !n.endsWith('.test.mjs'));
+  assert.deepEqual([...SERVER_FILES].sort(), [...code(await names('./')), ...code(await names('../')).map((n) => `../${n}`)].sort());
+  assert.deepEqual([...PAGE_FILES].sort(), ['index.html', ...(await names('./page/')).map((n) => `page/${n}`)].sort());
 });
 
 test('task lists inside code blocks and comments are not counted', () => {
@@ -519,8 +549,9 @@ test('starting the server serves the page, and a second start reuses it', { time
   const page = await get(Number(new URL(url).port), '/');
   assert.equal(page.res.statusCode, 200);
   assert.ok(!page.body.includes('\r'));
-  assert.ok(!page.body.includes('{{') && page.body.includes(`const PRODUCT = '${PRODUCT}';`));
-  assert.ok(page.body.includes(`const PRODUCT_URL = '${PRODUCT_URL}';`) && page.body.includes(`href="${PRODUCT_URL}"`));
+  const script = await get(Number(new URL(url).port), '/page/product.js');
+  assert.ok(!page.body.includes('{{') && script.body.includes(`const PRODUCT = '${PRODUCT}';`));
+  assert.ok(script.body.includes(`const PRODUCT_URL = '${PRODUCT_URL}';`) && page.body.includes(`href="${PRODUCT_URL}"`));
 
   const again = await new Promise((ok, fail) => {
     execFile(process.execPath, [SERVER, repo, '--port', String(port)], { env, timeout: 30_000 }, (e, stdout) => (e ? fail(e) : ok(stdout)));
@@ -578,11 +609,15 @@ test('cost: repeated rows count once, suffixes are ignored, unknown models are l
 // ---------- Translations ----------
 
 const source = async (name) => (await readFile(new URL(name, import.meta.url), 'utf8')).replace(/\r\n?/g, '\n');
-const pageMessages = async () => {
-  const html = await source('./index.html');
-  const block = /\/\/ messages:start\n([\s\S]*?)\/\/ messages:end/.exec(html)[1];
-  return new Function('PRODUCT', `${block}return MESSAGES;`)(PRODUCT);
-};
+// The server's own parts, which also hold the terminal messages and the words the page looks up.
+const SERVER_PARTS = ['config.mjs', 'judge.mjs', 'prices.mjs', 'state.mjs', 'records.mjs', 'collect.mjs', 'http.mjs', 'served.mjs', 'server.mjs'];
+// The page's files one after another, and the server's.
+const sources = async (names) => (await Promise.all(names.map((name) => source(`./${name}`)))).join('\n');
+const pageSource = () => sources(PAGE_FILES);
+// A block between markers, without the module's "export" words.
+const block = async (file, name) => new RegExp(`// ${name}:start\n([\\s\\S]*?)// ${name}:end`).exec(await source(file))[1].replace(/^export /gm, '');
+const messageBlocks = async () => `${await block('./page/en.js', 'messages')}${await block('./page/ja.js', 'messages')}const MESSAGES = { en, ja };\n`;
+const pageMessages = async () => new Function('PRODUCT', `${await messageBlocks()}return MESSAGES;`)(PRODUCT);
 // Every leaf as "path type", so that a missing or differently shaped entry shows up.
 const shape = (value, path = '') => (value !== null && typeof value === 'object'
   ? Object.entries(value).flatMap(([k, v]) => shape(v, `${path}.${k}`)).sort()
@@ -595,7 +630,7 @@ test('English and Japanese have the same entries', async () => {
 });
 
 test('every key the page and the server use has a message', async () => {
-  const [html, server, page] = [await source('./index.html'), await source('./server.mjs'), await pageMessages()];
+  const [html, server, page] = [await pageSource(), await sources(SERVER_PARTS), await pageMessages()];
   const keys = (text, pattern) => [...new Set([...text.matchAll(pattern)].map((m) => m[1]))];
   const has = (table, list, label) => {
     assert.ok(list.length, label);
@@ -611,18 +646,18 @@ test('every key the page and the server use has a message', async () => {
 });
 
 test('every sharing word the page uses has a message', async () => {
-  const [html, page] = [await source('./index.html'), await pageMessages()];
+  const [html, page] = [await pageSource(), await pageMessages()];
   const used = [...html.matchAll(/(?<![\w.])(?:words|t\.sharing)\.(\w+)/g)].map((m) => m[1]);
   assert.ok(used.length);
   for (const key of used) assert.ok(Object.hasOwn(page.en.sharing, key), key);
 });
 
 test('no text is written into the markup, and Japanese stays in the Japanese tables', async () => {
-  for (const name of ['./index.html', './server.mjs', './access.mjs', '../settings.mjs']) {
+  for (const name of [...PAGE_FILES, ...SERVER_PARTS, 'access.mjs', '../settings.mjs']) {
     const rest = (await source(name)).replace(/\/\/ ja:start[\s\S]*?\/\/ ja:end/g, '');
     assert.doesNotMatch(rest, /[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]/, name);
   }
-  const body = /<body>([\s\S]*?)<script>/.exec(await source('./index.html'))[1];
+  const body = /<body>([\s\S]*?)<script /.exec(await source('./index.html'))[1];
   const text = body.replace(/<[^>]*>/g, ' ').split(/\s+/).filter((w) => w && !['{{product}}', '-'].includes(w));
   assert.deepEqual(text, []);
 });
@@ -630,9 +665,8 @@ test('no text is written into the markup, and Japanese stays in the Japanese tab
 // ---------- Sharing ----------
 
 const sharing = async () => {
-  const html = await source('./index.html');
-  const block = (name) => new RegExp(`// ${name}:start\n([\\s\\S]*?)// ${name}:end`).exec(html)[1];
-  return new Function('PRODUCT', `${block('messages')}${block('share')}return { MESSAGES, shareData, shareText, postUrl, postLength };`)(PRODUCT);
+  const share = await block('./page/share-data.js', 'share');
+  return new Function('PRODUCT', `${await messageBlocks()}${share}return { MESSAGES, shareData, shareText, postUrl, postLength };`)(PRODUCT);
 };
 const money = (value) => `$${value.toFixed(2)}`;
 const nothing = { repo: false, titles: false, cost: false, link: false };
@@ -801,9 +835,9 @@ test('a thread on a pull request is shown under its issue', () => {
 });
 
 test('a graph line is faint only when a longer path already implies it', async () => {
-  const block = /\/\/ implied:start\n([\s\S]*?)\/\/ implied:end/.exec(await source('./index.html'))[1];
+  const code = await block('./page/layout.js', 'implied');
   const issues = [[1], [2, 1], [3, 2], [4, 1, 3], [5, 6], [6, 5]].map(([n, ...blockedBy]) => ({ n, blockedBy }));
-  const implied = new Function(`${block}return impliedBy;`)()(issues);
+  const implied = new Function(`${code}return impliedBy;`)()(issues);
   assert.equal(implied(1, 4), true);
   assert.equal(implied(3, 4), false);
   assert.equal(implied(1, 2), false);
@@ -812,11 +846,11 @@ test('a graph line is faint only when a longer path already implies it', async (
 });
 
 test('the page shows times of day, not how long ago', async () => {
-  assert.doesNotMatch(await source('./index.html'), /\bago\b|\u79d2\u524d|\u5206\u524d|\u6642\u9593\u524d|\u65e5\u524d(?!\u63d0)/);
+  assert.doesNotMatch(await pageSource(), /\bago\b|\u79d2\u524d|\u5206\u524d|\u6642\u9593\u524d|\u65e5\u524d(?!\u63d0)/);
 });
 
 test('the page puts comment text in as text only', async () => {
-  assert.doesNotMatch(await source('./index.html'), /innerHTML|outerHTML|insertAdjacentHTML/);
+  assert.doesNotMatch(await pageSource(), /innerHTML|outerHTML|insertAdjacentHTML/);
 });
 
 test('signed out, what was shown stays, and signing in brings it back', async () => {

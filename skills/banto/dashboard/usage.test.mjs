@@ -4,7 +4,9 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { createCollector, createDashboard, fixedOf, listen, saveDirOf } from './server.mjs';
+import { createCollector } from './collect.mjs';
+import { createDashboard } from './http.mjs';
+import { fixedOf, listen, saveDirOf } from './server.mjs';
 import { createUsageStore, fromFile } from './usage.mjs';
 
 const REPO = { repo: 'me/fake', repoId: 'R_fake' };

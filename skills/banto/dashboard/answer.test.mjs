@@ -8,7 +8,8 @@ import { test } from 'node:test';
 import { choicesOf } from '../comments.mjs';
 import { runGh } from '../gh.mjs';
 import { failureOf, parseAnswer, TEXT_MAX } from './answer.mjs';
-import { createDashboard, listen } from './server.mjs';
+import { createDashboard } from './http.mjs';
+import { listen } from './server.mjs';
 
 test('choices: the first numbered list of a question, short of everything else', () => {
   const texts = (body) => choicesOf(body).map((c) => `${c.n}:${c.text}`);
@@ -241,7 +242,6 @@ test('gh signed in as someone else: nothing is posted under another name', { ski
 });
 
 test('what is written is never stored in the browser', async () => {
-  const html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
-  const code = /\/\/ -+ Comments sent from here -+([\s\S]*?)\/\/ -+ Notifications -+/.exec(html)[1];
+  const code = await readFile(new URL('./page/reply.js', import.meta.url), 'utf8');
   assert.doesNotMatch(code, /localStorage|sessionStorage|indexedDB|keyStore|preference\(|document\.cookie/);
 });

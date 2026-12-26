@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { addMainRow, createMainReader, mainUsageOf, newConversation } from './pm.mjs';
 import { openSettings, change } from '../settings.mjs';
-import { createCollector, createDashboard } from './server.mjs';
+import { createCollector } from './collect.mjs';
+import { createDashboard } from './http.mjs';
 import { agentKey, createUsageStore } from './usage.mjs';
 
 const START = Date.parse('2026-01-01T00:00:00Z');
