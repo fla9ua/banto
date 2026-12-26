@@ -116,7 +116,7 @@ export const en = {
       agent: (n) => `#${n} waiting on limit`,
       lifted: 'Usage limit lifted',
       liftedBody: 'Work can go on.',
-      left: 'Left',
+      left: 'Limits left',
       window: { five_hour: '5-hour', seven_day: 'Week' },
       value: (name, percent, time) => `${name} ${percent}% (resets ${time})`,
       low: 'Running low:',

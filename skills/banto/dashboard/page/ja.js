@@ -114,7 +114,7 @@ export const ja = {
       agent: (n) => `#${n} 上限で待機中`,
       lifted: '利用上限が解除されました',
       liftedBody: '作業を再開できます。',
-      left: '残り',
+      left: '上限の残り',
       window: { five_hour: '5時間', seven_day: '週' },
       value: (name, percent, time) => `${name} ${percent}%(${time}にリセット)`,
       low: '残りわずか',
