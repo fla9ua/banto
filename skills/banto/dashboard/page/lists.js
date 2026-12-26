@@ -47,8 +47,8 @@ export function renderSide() {
   keyed($('agents'), state.agents, (a) => a.id, () => el('li', '', cardButton('link work')), (li, a) => {
     const b = li.firstChild;
     b.dataset.n = a.issue;
-    b.classList.toggle('stalled', a.stalled);
-    fill(b, ...workParts(a, a.stalled ? mark('alert', t.stuck(a.issue), 's-owner') : mark('working', `#${a.issue}`, 's-working'), byId.get(a.issue)?.title ?? ''));
+    b.classList.toggle('stalled', a.stalled || a.limited);
+    fill(b, ...workParts(a, a.limited ? mark('alert', t.limit.agent(a.issue), 's-owner') : a.stalled ? mark('alert', t.stuck(a.issue), 's-owner') : mark('working', `#${a.issue}`, 's-working'), byId.get(a.issue)?.title ?? ''));
   });
   $('records').hidden = !state.records;
   $('records').textContent = state.records ? t.records[state.records] : '';

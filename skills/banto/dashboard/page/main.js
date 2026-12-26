@@ -8,6 +8,7 @@ import { layout } from './layout.js';
 import { renderLists, renderSide } from './lists.js';
 import { MESSAGES } from './messages.js';
 import { switchNotify, renderNotify, notifyNew } from './notify.js';
+import { renderQuota } from './quota.js';
 import { PRODUCT, STORAGE } from './product.js';
 import { checkKey } from './reply.js';
 import { setUpSettings, followSettings } from './settings.js';
@@ -21,7 +22,7 @@ const lastStatus = new Map();
 
 function pageTitle() {
   const { done, total } = state.progress;
-  const alerts = ['owner', 'ci', 'stall']
+  const alerts = ['limit', 'owner', 'ci', 'stall']
     .map((kind) => [kind, state.alerts.filter((a) => a.kind === kind).length])
     .filter(([, n]) => n).map(([kind, n]) => t.titleCount[kind](n)).join(LANG === 'en' ? ', ' : ' ');
   return `${alerts ? `(${alerts}) ` : ''}${done}/${total} ${state.repo} - ${PRODUCT}`;
@@ -72,6 +73,7 @@ export function render() {
   if (state.githubError) errors.push(t.githubFailed(githubAt ? shortTime(githubAt) : null, reason(state.githubError)));
   if (state.localError) errors.push(t.localFailed(reason(state.localError)));
   showError(errors.join(' '));
+  renderQuota();
 
   const issues = state.issues.filter((i) => i.status !== 'dropped');
   const plan = layout(issues, showDone);

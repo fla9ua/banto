@@ -9,6 +9,8 @@ const hourMinute = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2
 export const fullTime = new Intl.DateTimeFormat(LOCALE, { dateStyle: 'medium', timeStyle: 'medium' });
 // Hours and minutes, with the date when it is not today.
 export const shortTime = (at) => (new Date(at).toDateString() === new Date().toDateString() ? '' : `${monthDay.format(at)} `) + hourMinute.format(at);
+// With the date even today, for a time that may be days away.
+export const dateTime = (at) => `${monthDay.format(at)} ${hourMinute.format(at)}`;
 // A time on screen keeps what it was made from, so that only a change of day rewrites it.
 export const timeText = (node) => {
   const text = shortTime(Number(node.dataset.at));

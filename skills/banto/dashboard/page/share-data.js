@@ -22,7 +22,7 @@ export function shareData(state, choices, productUrl) {
   return {
     done: state.progress.done,
     total: state.progress.total,
-    running: state.agents.filter((a) => !a.stalled).length,
+    running: state.agents.filter((a) => !a.stalled && !a.limited).length,
     activeMs: state.totals?.activeMs || null,
     nodes: issues.map((i) => (i.status === 'yours' ? 'review' : i.status)), // whose review it is stays here
     edges: issues.flatMap((i, to) => i.blockedBy.filter((n) => at.has(n)).map((n) => [at.get(n), to])),

@@ -17,7 +17,7 @@ export const cardContent = (i, extra) => {
     i.stack ? stackMark(i.stack) : null,
     i.pr ? ciMark(i.pr.ci) : null,
     done ? null : checks,
-    i.stalled ? mark('alert', t.quiet, 's-owner') : null,
+    i.limited ? mark('alert', t.limit.waiting, 's-owner') : i.stalled ? mark('alert', t.quiet, 's-owner') : null,
   ].filter(Boolean);
   return [
     el('span', 'top', el('span', 'ids', el('strong', 'num', `#${i.n}`), statusMark(i.status)), done ? checks : null),

@@ -111,14 +111,14 @@ export function renderDetail() {
     ];
   });
 
-  const working = i.agents.filter((a) => a.active || a.stalled);
+  const working = i.agents.filter((a) => a.active || a.stalled || a.limited);
   $('current').hidden = !working.length && !i.pr;
   swap($('currentBody'), [working, i.pr], () => {
     const pr = i.pr && external(i.pr.url, `PR #${i.pr.n} ${i.pr.title}`);
     if (pr) pr.dataset.key = 'pr';
     return [
-      ...working.map((a) => el('div', a.stalled ? 'work stalled' : 'work',
-        ...workParts(a, a.stalled ? mark('alert', t.quiet, 's-owner') : statusMark('working')))),
+      ...working.map((a) => el('div', a.stalled || a.limited ? 'work stalled' : 'work',
+        ...workParts(a, a.limited ? mark('alert', t.limit.waiting, 's-owner') : a.stalled ? mark('alert', t.quiet, 's-owner') : statusMark('working')))),
       pr ? el('p', '', ciMark(i.pr.ci), i.pr.draft ? ` ${t.draft}` : null, el('br'), pr) : null,
     ];
   });

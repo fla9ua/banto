@@ -125,6 +125,7 @@ Press **Settings** on the dashboard to choose what Banto does, for all repositor
 | Take decisions in issue comments | `comment_decisions` | On | from the next issue |
 | Send answers from the dashboard | `answer_here` | On | right away |
 | Save the numbers | `save_numbers` | On | right away |
+| Show usage limits | `show_limits` | On | right away |
 | Count the main conversation | `count_main` | On | right away |
 
 - **Use less** runs at most 2 agents at a time instead of 4, gives them Sonnet or a cheaper model, and keeps Claude's review to the essentials (acceptance criteria, the key parts of the diff, screens whose look changed). Tests and CI still run. The model of your main conversation does not change.
@@ -203,6 +204,25 @@ Extras such as finished prerequisites, the worktree and token counts are folded 
 
 It is in English or Japanese, follows your light or dark setting, and can send browser notifications if you turn them on.
 
+## Usage limits
+
+When a usage limit stops work, the top of the dashboard says which limit it is and when it resets, and the agents it stopped read "Waiting on limit" instead of looking stuck. It goes away when the limit resets or work goes on. This needs no setup: it comes from Claude Code's records, which are not an official format. If you allow notifications, you also get one when the limit is reached and when it is lifted.
+
+The dashboard can also show **what is left of your 5-hour and weekly limits**, with their reset times and when the values were received. Claude Code hands these only to the [status line](https://code.claude.com/docs/en/statusline) command (Pro, Max and Ultra, after the first response of a session), so this needs a change to your settings. Banto never makes it by itself: ask Claude Code to "show what is left of my limits", check the change it shows you, and agree. Or do it yourself:
+
+1. Copy `skills/banto/limits.mjs` to `~/.banto/limits.mjs` (a place plugin updates do not move).
+2. In `~/.claude/settings.json`, put your current status line command after `--`, as one quoted argument:
+
+   ```json
+   { "statusLine": { "type": "command", "command": "node ~/.banto/limits.mjs -- '~/.claude/statusline.sh'" } }
+   ```
+
+   With no status line yet, use `node ~/.banto/limits.mjs`.
+
+Your status line gets the same input and looks as before. The script saves only percentages and times to `~/.banto/limits.json`. The values change only while you use Claude Code.
+
+**To undo**, put your old command back first, then delete `~/.banto/limits.mjs` and `~/.banto/limits.json`.
+
 ## Sharing
 
 **Share** makes a picture and a short text about your progress. Nothing is sent until you press one of its buttons yourself.
@@ -224,6 +244,7 @@ The dashboard reads:
 - Issues, pull requests and repository visibility, through `gh`. The page shows the text of each issue's checklist items; shared pictures and text never include it.
 - Comments on issues and pull requests (those changed in the last 90 days), through `gh`, to show questions, your answers and the replies. They are kept in memory only, shown as short lines of plain text, and never included in shared pictures or text.
 - Worktrees, branches, the latest commits and the number of uncommitted files, through `git`
+- `~/.banto/limits.json`, if you set up [what is left of your limits](#usage-limits). From the records above it also takes the kind and the times of a usage limit that was hit.
 
 It listens on `127.0.0.1` only, writes nothing to GitHub except [the comments you send from it](#answer-from-the-dashboard), writes nothing to your repository, and collects no usage data. It writes only on your computer: [the numbers it saves](#saved-numbers), and [the settings](#settings) with their key. Its only network traffic of its own goes to GitHub through `gh`, which has [its own telemetry and opt-out](https://cli.github.com/telemetry). It has no login, so other users and programs on the same computer can open it. They cannot change settings or send comments, which need a key that only your account can read; programs that run as you can read it.
 
@@ -272,7 +293,7 @@ Claude Code [deletes old records](https://code.claude.com/docs/en/claude-directo
 
 ## Uninstall
 
-Stop the dashboard first (Ctrl+C, or ask the Claude Code session that started it). Then:
+If you set up [what is left of your limits](#usage-limits), put your old status line command back first. Stop the dashboard (Ctrl+C, or ask the Claude Code session that started it). Then:
 
 ```sh
 claude plugin uninstall banto@banto
