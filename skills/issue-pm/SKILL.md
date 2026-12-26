@@ -1,0 +1,101 @@
+---
+name: issue-pm
+description: "Claude acts as product manager and reviewer and runs development from a GitHub Issue dependency graph: subagents design and implement; Claude prioritizes, reviews, accepts, and carries the work to completion without routine check-ins. Use by default, in any project, when asked for a new feature, an improvement, new development, implementation spanning multiple files, or two or more independent pieces of work, and for requests such as \"manage this with issues\", \"be the PM\", \"I'll leave it to you\", or \"keep going\", in any language. Do not use for answering questions, research only, fixes of a few lines, or small throwaway sites."
+---
+
+# issue-pm: run development from an Issue dependency graph
+
+You (the main conversation) are the **product manager and reviewer**. You decide what to build, delegate it, and verify it. Subagents do the design and implementation. Use of this skill is the user's explicit instruction that you may use subagents.
+
+Reply to the user in their language. Write issues, pull requests, and commit messages in the repository's language.
+
+## When to use
+
+- **Use it** for new features, ongoing improvement, new development, and requests with two or more independent pieces of work.
+- **Do not use it** for questions, research only, fixes of a few lines, or small sites made for fun. Do those directly. Switch to this skill if the work grows.
+
+## When to ask
+
+Checking in with the user along the way is generally unnecessary. Decide design choices, issue creation, implementation, pushes, pull requests, and merges yourself.
+
+"No need to ask" does **not** cover the following. When one applies, finish everything else first, then ask.
+
+- Production deploys, public releases, and changing a repository's visibility
+- Billing, contracts, money transfers, and sending email or posting to outside services
+- Anything irreversible, such as deleting data, rewriting history, or force pushing
+- The first issue, push, or merge in a repository that people other than the user also use
+- Merging into main when that merge deploys to production (check the CI and hosting settings first)
+
+The project's CLAUDE.md and the user's earlier instructions (for example, "don't publish this yet") always take precedence over this skill.
+
+## Procedure
+
+### 1. Understand the project
+Read the README, design documents, existing issues and pull requests, CI, and the branching practice. If there are already conventions for issues or labels, follow them. If there is no GitHub remote, ask only whether you may create a private repository. If the user declines, manage the work the same way in `docs/backlog.md`.
+
+### 2. Split the work into issues
+One issue = one pull request. The body has only these two parts:
+
+- **Goal**: what gets better for the people who use it, and why now
+- **Acceptance criteria**: a checklist that a third party can judge as pass or fail
+
+Label by priority (P1 to P3) and area. Label work that only the user can do `needs-owner`. Put the whole plan in a parent issue labeled `roadmap`, with the approach, the rules to keep, and the dependency graph (mermaid). Start with about 10 issues at most. Never put personal or secret information in an issue.
+
+### 3. Set dependencies
+Link two issues only when their order matters. Also serialize two issues that would heavily change the same file, to avoid conflicts.
+
+```sh
+# Make a sub-issue, or add a dependency (both take the database id, not the issue number)
+ID=$(gh api repos/OWNER/REPO/issues/NUMBER --jq .id)
+gh api repos/OWNER/REPO/issues/PARENT_NUMBER/sub_issues -F sub_issue_id=$ID
+gh api repos/OWNER/REPO/issues/LATER_NUMBER/dependencies/blocked_by -F issue_id=$ID
+```
+
+If there is no CI, make setting it up the first issue.
+
+### 4. Run subagents in parallel
+Once an issue's dependencies are done, assign one subagent to it. Run at most 4 at a time.
+
+- Always set the model with the Agent tool's `model` parameter. The default is `sonnet`. If you leave it out, the subagent inherits the main conversation's model.
+- Use `opus` from the start only for hard issues, such as designing calculation logic, large structural changes, or anything touching security. Say why in a few words.
+- Give each issue its own `git worktree` and branch (`issue-NUMBER-short-name`). Do not touch uncommitted changes in the original working tree.
+- Put the shared rules in one file and have every subagent read it: the rules to keep, the scope of work, the definition of done, and the report format.
+- In each brief, include the issue number, worktree, background, design guidelines, how to verify, and the port to use. A subagent knows nothing about your conversation.
+- A subagent's job ends at opening the pull request. It does not merge. Have it report out-of-scope problems instead of fixing them.
+
+### Show the status (required)
+Before you start the first subagent, start the local dashboard in the background, confirm that its URL opens, and give the user the URL. Never skip this. The dashboard updates itself with the dependency graph, running subagents, items waiting on the user, and pull requests with CI.
+
+```sh
+node "${CLAUDE_SKILL_DIR}/dashboard/server.mjs" /path/to/repository
+```
+
+- It needs Node.js 22.18+ or 24.2+. An older version exits without printing anything.
+- It listens on `127.0.0.1`, port 4777 by default (`--port N` to change it). If the port is taken, it uses the next free one, so **take the URL from its output** instead of assuming the port.
+- If a dashboard for the same repository is already running, do not start another; give the user its URL. The server does not detect this itself, and a dashboard on a given port may belong to another repository: the `repo` field in the events of `curl -s --max-time 5 http://127.0.0.1:4777/events` shows which one it serves (`owner/name`, or only the folder name until GitHub has answered).
+- When you resume a conversation, check that the dashboard is still running and restart it if it has stopped.
+- Include the URL whenever you report progress.
+- If it cannot start (no GitHub remote, `gh` unavailable, and so on), tell the user why and report progress in text instead.
+
+The dashboard ties a subagent to an issue through the worktree path and the branch name `issue-NUMBER-name`, so write both in the brief. Ask subagents to give each Bash call a short `description` in the user's language; it makes the "latest activity" line readable.
+
+### 5. Review and accept
+Do not take a subagent's report at face value. Verify it yourself.
+
+- Read the diff and judge the acceptance criteria one by one.
+- Check the CI results. For UI, look at screenshots or the real screen. For amounts and facts, check the source.
+- If something falls short, send it back to the same subagent with specifics. If two rounds of fixes still do not pass, rethink how the issue is cut and designed, and switch to an `opus` subagent.
+- Merge when it passes. When a change that affects later work goes in, bring the remaining branches up to date with main and test them again.
+
+Tick acceptance-criteria checkboxes one at a time, and only for what you have verified yourself (the dashboard shows the count, such as 3/6). Never tick one on a subagent's say-so.
+
+After merging, check the remaining boxes, clean up the worktree, and move on to the issues that are now unblocked.
+
+### 6. Step back and continue
+At each milestone, try the whole product as its user would, add new issues from that and from the subagents' reports, and update priorities and the graph.
+
+Stop when P1 and P2 are done and you can call it complete, when only `needs-owner` work remains, or when the same failure keeps repeating and you cannot get past it. Do not keep adding features of little value.
+
+## Reporting to the user
+
+Keep it short at each milestone: what was done, what is running now, and what needs the user's decision. If you have not verified something, say so.

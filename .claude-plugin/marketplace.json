@@ -1,0 +1,12 @@
+{
+  "name": "issue-pm",
+  "description": "The issue-pm plugin",
+  "owner": { "name": "fla9ua" },
+  "plugins": [
+    {
+      "name": "issue-pm",
+      "source": "./",
+      "description": "Run development from a GitHub Issue dependency graph with parallel subagents and a local dashboard."
+    }
+  ]
+}
