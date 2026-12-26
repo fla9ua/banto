@@ -313,7 +313,7 @@ Claude Code [deletes old records](https://code.claude.com/docs/en/claude-directo
 - Several subagents run at once, so you **use much more of your plan or API budget** than in a single conversation.
 - The screen is built from GitHub, git, Claude Code's records and [the saved numbers](#saved-numbers). Claude Code deletes records after 30 days by default, and the work history goes with them; raise `cleanupPeriodDays` in Claude Code's settings to keep it longer.
 - The dashboard loads up to 200 issues and 50 pull requests, and ties an agent to an issue through the branch name `issue-NUMBER-name`.
-- Checked: install and removal on macOS; the dashboard in Chromium-based browsers; automated tests on Linux, Windows and macOS in CI. Not checked: Safari, Firefox, the dashboard on a real Windows or Linux desktop, the system share menu on a phone, and GitHub Enterprise.
+- Checked: install and removal on macOS; the dashboard in Chromium-based browsers; automated tests on Linux and Windows in CI, and on macOS before each release. Not checked: Safari, Firefox, the dashboard on a real Windows or Linux desktop, the system share menu on a phone, and GitHub Enterprise.
 
 ## Troubleshooting
 
