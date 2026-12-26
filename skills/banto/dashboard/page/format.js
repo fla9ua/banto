@@ -88,6 +88,8 @@ export function split(sum, pm, reading) {
 export const bigFact = (label, value, extra) => el('div', '', el('dt', '', label),
   el('dd', '', el('strong', /\d/.test(value) ? 'big num' : 'big words', value), extra));
 // One agent at work, for the right column (with the issue) and the detail pane (without).
+// Why an agent may be stuck, in a sentence.
+export const stuckText = ({ why, since, count, ratio }) => t.whyNote[why](since ? shortTime(since) : count ?? ratio);
 export function workParts(a, head, title) {
   return [
     el('span', 'row-head', head, time(a.lastAt)),
@@ -96,6 +98,6 @@ export function workParts(a, head, title) {
     el('span', 'muted who', a.model ?? t.unknownModel),
     a.context ? el('span', 'muted who num', t.context(compact.format(a.context.tokens))) : null,
     a.context?.large ? el('span', 'who s-owner', icon('alert'), t.contextLarge) : null,
-    a.stalled ? el('span', 'who s-owner', t.stuckNote) : null,
+    a.stuck ? el('span', 'who s-owner', stuckText(a.stuck)) : null,
   ].filter(Boolean);
 }

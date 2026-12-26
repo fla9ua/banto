@@ -6,6 +6,7 @@ import { TOGETHER_MS, ACTIVITY_KEPT, CRITERION_CHARS, DECISIONS_KEPT, ISSUE_LIMI
 import { issueOfBranch, clip, plainText, askOf, statusOf, countChecks, criteriaOf, todoOf, ciState } from './judge.mjs';
 import { usageOf, PRICES_CHECKED } from './prices.mjs';
 import { holds, limitHits } from './quota.mjs';
+import { quietAfter, typicalOf, overOf, stuckOf, mostImportant } from './stuck.mjs';
 
 export function nextSteps(items) {
   const known = items.filter((i) => i.status !== 'dropped');
@@ -141,7 +142,7 @@ export function stacksOf(items, prs) {
     .map((i) => [i.n, { at: place(i.n), of: place(i.n) + above(i.n), on: below.get(i.n) ?? null }]));
 }
 
-export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, readsComments = true, main = [], mainReading = false, pmContext = null, mainLimits = [], showLimits = true, now = Date.now() }) {
+export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, readsComments = true, main = [], mainReading = false, pmContext = null, mainLimits = [], showLimits = true, ciRepeats = new Set(), now = Date.now() }) {
   const sizeOf = (tokens) => (tokens ? { tokens, large: tokens >= CONTEXT_LARGE } : null);
   const isRoadmap = (i) => i.labels?.some((l) => l.name === 'roadmap');
   const roadmap = issues.find((i) => isRoadmap(i) && i.state === 'OPEN') ?? issues.find(isRoadmap);
@@ -157,9 +158,12 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     // Once the limit is lifted, the wait for it does not count as being quiet.
     const quiet = now - Math.max(a.lastAt, limit?.resetsAt <= now ? limit.resetsAt : 0);
     // Stopped by a limit, it works again only when something is written after that line.
-    const active = !a.ended && !limited && (!limit || a.lastAt > limit.at + 5000) && now - a.lastAt < ACTIVE_MS;
-    const stalled = !a.ended && !limited && !active && quiet >= ACTIVE_MS && quiet < RECENT_MS && !replaced && open;
-    return { ...a, replaced, active, stalled, limited };
+    const wait = quietAfter(a);
+    const active = !a.ended && !limited && (!limit || a.lastAt > limit.at + 5000) && now - a.lastAt < wait;
+    const stalled = !a.ended && !limited && !active && quiet >= wait && quiet < RECENT_MS && !replaced && open;
+    // Waiting on a usage limit is not being stuck, whether or not the limit is shown.
+    const held = !a.ended && holds(a.limit, replies, now);
+    return { ...a, replaced, active, stalled, limited, held };
   }).sort((a, b) => b.lastAt - a.lastAt);
   const hits = showLimits ? limitHits(agentList, mainLimits, now) : [];
 
@@ -202,11 +206,29 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
       review: review?.yours ? { id: review.id, look: clip(plainText(review.look), CRITERION_CHARS) } : null,
       worktree,
       stalled: mine.some((a) => a.stalled),
+      stuck: null,
       limited: mine.some((a) => a.limited),
-      agents: mine.map(({ model, lastAt, activity, active, stalled, limited, context }) => ({ model, lastAt, activity, active, stalled, limited, context: active || stalled ? sizeOf(context) : null })),
+      agents: [],
       usage: usageOf(mine),
     };
   });
+  // Why each running agent may be stuck. What is about the whole issue is said of its latest agent only.
+  const typical = typicalOf(items);
+  for (const i of items) {
+    const mine = agentList.filter((a) => a.issue === i.n);
+    const latest = mine.find((a) => (a.active || a.stalled) && !a.held);
+    const whole = i.status !== 'done' && i.status !== 'dropped';
+    for (const a of mine) {
+      a.stuck = a.held || !(a.active || a.stalled) || !whole ? null : stuckOf({
+        since: a.stalled ? a.lastAt : null,
+        failures: a.failures,
+        ci: a === latest && !!i.pr && ciRepeats.has(i.pr.n),
+        over: a === latest ? overOf(i.usage, typical) : null,
+      });
+    }
+    i.stuck = mostImportant(mine.map((a) => a.stuck));
+    i.agents = mine.map(({ model, lastAt, activity, active, stalled, limited, stuck, context }) => ({ model, lastAt, activity, active, stalled, limited, stuck, context: active || stalled ? sizeOf(context) : null }));
+  }
   const stacks = stacksOf(items, open);
   for (const i of items) i.stack = stacks.get(i.n) ?? null;
 
@@ -216,7 +238,8 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     ...items.filter((i) => i.status === 'owner').map((i) => ({ key: `owner:${i.n}`, kind: 'owner', n: i.n, title: i.title })),
     ...items.filter((i) => i.review).map((i) => ({ key: `review:${i.review.id}`, kind: 'owner', n: i.n, title: i.title })),
     ...items.filter((i) => i.pr?.ci === 'failure').map((i) => ({ key: `ci:${i.pr.n}:${i.pr.head}`, kind: 'ci', n: i.n, pr: i.pr.n })),
-    ...shown.filter((a) => a.stalled).map((a) => ({ key: `stall:${a.id}`, kind: 'stall', n: a.issue })),
+    // Each reason is announced once for an agent.
+    ...shown.filter((a) => a.stuck).map((a) => ({ key: `stall:${a.id}:${a.stuck.why}`, kind: 'stall', n: a.issue, stuck: a.stuck })),
   ];
 
   const counted = items.filter((i) => i.status !== 'dropped');
@@ -227,7 +250,7 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     roadmap: roadmap ? { n: roadmap.number, title: roadmap.title, url: roadmap.url } : null,
     progress: { done: counted.filter((i) => i.status === 'done').length, total: counted.length },
     issues: items,
-    agents: shown.map(({ id, issue, model, lastAt, activity, stalled, limited, context }) => ({ id, issue, model, lastAt, activity, stalled, limited, context: sizeOf(context) })),
+    agents: shown.map(({ id, issue, model, lastAt, activity, stalled, limited, stuck, context }) => ({ id, issue, model, lastAt, activity, stalled, limited, stuck, context: sizeOf(context) })),
     limits: hits,
     showLimits,
     next: nextSteps(items),

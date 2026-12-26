@@ -3,7 +3,19 @@
 export const PRODUCT = 'Banto';
 // Where Banto itself lives: the page footer and the shared picture and text link here.
 export const PRODUCT_URL = 'https://github.com/fla9ua/banto';
-export const ACTIVE_MS = 10 * 60_000; // an agent whose record stops growing for this long is quiet
+export const ACTIVE_MS = 10 * 60_000; // an agent stopped by a usage limit is quiet this long after the limit is lifted
+// How long a record may stop growing before the agent counts as quiet. Measured on 58 agent records (issue #25):
+// with no tool call in flight the longest normal gap was 27 minutes, with one in flight 13 minutes; a 10-minute
+// rule was wrong 4 times. A call in flight (a test, a build, waiting for CI) is given longer.
+export const QUIET_MS = 30 * 60_000;
+export const QUIET_CALL_MS = 60 * 60_000;
+export const REPEATED_FAILURES = 3; // the same command failing this often without succeeding in between
+export const FAILURE_RECENT = 10; // forgotten once this many other commands have finished
+export const CI_FAILED_HEADS = 2; // commits of one pull request in a row that CI failed on
+export const COMPARED_ISSUES = 5; // fewer finished issues than this are not enough to compare with
+export const OVER_TIMES = 3; // this many times the median, and at least this much more
+export const OVER_MS = 30 * 60_000;
+export const OVER_COST = 5; // US dollars
 export const RECENT_MS = 24 * 3600_000; // quiet agents are reported only this long
 export const IDLE_MS = 10 * 60_000; // longer gaps do not count as time spent
 export const HEAD_BYTES = 64 * 1024;
