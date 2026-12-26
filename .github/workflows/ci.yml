@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 
-# The repository is private for now, so keep runs short and cancel superseded ones.
+# Cancel superseded runs.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         # Linux covers the oldest supported Node and a newer one. macOS runs on pushes to main only,
-        # because its minutes cost the most while the repository is private.
+        # because its runners can take long to start.
         include: ${{ fromJSON(github.event_name == 'push' && '[{"os":"ubuntu-latest","node":"22.18.0"},{"os":"ubuntu-latest","node":"24"},{"os":"windows-latest","node":"24"},{"os":"macos-latest","node":"24"}]' || '[{"os":"ubuntu-latest","node":"22.18.0"},{"os":"ubuntu-latest","node":"24"},{"os":"windows-latest","node":"24"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10

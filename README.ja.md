@@ -83,6 +83,21 @@ claude plugin install banto@banto
 
 入れずに1回だけ試すには、クローンして `claude --plugin-dir ./banto` で起動します。
 
+### 更新のしかた
+
+```sh
+claude plugin marketplace update banto
+claude plugin update banto@banto
+```
+
+そのあと、Claude Codeを起動し直します。今の版は `claude plugin list` で、版ごとの変更は [CHANGELOG.md](CHANGELOG.md)(英語)で確かめられます。届くのはリリースした版だけで、mainの途中の変更は届きません。自動では更新されません。自動にするには、`/plugin` の画面でこのマーケットプレイスの自動更新をオンにします。
+
+特定の版を使い続けるには、タグを付けてマーケットプレイスを追加します(追加済みなら先に外します)。
+
+```sh
+claude plugin marketplace add fla9ua/banto#banto--v0.1.0
+```
+
 ## 使い方
 
 プロジェクトでClaude Codeを起動して、作りたいものを頼みます。

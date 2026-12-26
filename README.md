@@ -83,6 +83,21 @@ claude plugin install banto@banto
 
 To try it for one session without installing, clone it and run `claude --plugin-dir ./banto`.
 
+### Update
+
+```sh
+claude plugin marketplace update banto
+claude plugin update banto@banto
+```
+
+Then restart Claude Code. `claude plugin list` shows your version, and [CHANGELOG.md](CHANGELOG.md) what each one changed. Only released versions reach you, not every change on main. Updates are not automatic unless you turn on auto-update for the marketplace under `/plugin`.
+
+To stay on one version, add the marketplace with its tag (remove the marketplace first if you have it):
+
+```sh
+claude plugin marketplace add fla9ua/banto#banto--v0.1.0
+```
+
 ## Use
 
 Start Claude Code in your project and ask for the work:
