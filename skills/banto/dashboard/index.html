@@ -67,7 +67,7 @@ select { font: inherit; color: var(--text); background: var(--surface); border: 
 
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); }
 @media (max-width: 1360px) { main { grid-template-columns: minmax(0, 1fr) 312px; } }
-#graphPane { grid-area: 1 / 1; overflow: auto; padding: 16px 20px; }
+#graphPane { grid-area: 1 / 1; overflow: auto; padding: 16px 20px; scroll-padding-top: 40px; }
 aside { grid-area: 1 / 2; overflow: auto; background: var(--surface); border-left: 1px solid var(--line); }
 aside section, #now section { padding: 14px 16px; border-bottom: 1px solid var(--line); }
 aside h2, #now h2 { margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
@@ -105,18 +105,31 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 .enter { animation: enter .7s ease-out; }
 @keyframes enter { from { transform: translateX(28px); } }
 
-#toggleDone { margin-bottom: 10px; }
-#more { margin: 0 0 6px; display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 600; }
-#scroller { overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
-#scroller.over { border-right: 2px dashed var(--edge); }
-#scroller.over.end { border-right-color: transparent; }
-#scroller::-webkit-scrollbar { height: 12px; }
-#scroller::-webkit-scrollbar-track { background: var(--sunken); border-radius: 6px; }
+/* The bar stays in sight while the pane scrolls, and keeps its buttons off the cards. */
+#graphBar { position: sticky; top: -16px; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: -6px 0 4px; padding: 6px 0; background: var(--bg); }
+#more { margin: 0; font-size: 12px; font-weight: 600; }
+#zoom { display: flex; gap: 4px; align-items: center; margin-left: auto; }
+#zoom .btn { min-width: 30px; min-height: 30px; justify-content: center; }
+#zoom .btn[aria-disabled="true"] { cursor: default; border-color: var(--line); color: var(--muted); }
+#zoomLevel { min-width: 4.5ch; text-align: center; font-size: 12px; }
+/* A dashed side means that the graph goes on beyond it. */
+#scroller { overflow: auto; overscroll-behavior-x: contain; border: 2px dashed transparent; }
+#scroller.more-left { border-left-color: var(--edge); }
+#scroller.more-right { border-right-color: var(--edge); }
+#scroller.more-up { border-top-color: var(--edge); }
+#scroller.more-down { border-bottom-color: var(--edge); }
+#scroller.over { cursor: grab; }
+#scroller.panning, #scroller.panning * { cursor: grabbing; user-select: none; }
+#scroller::-webkit-scrollbar { width: 12px; height: 12px; }
+#scroller::-webkit-scrollbar-track, #scroller::-webkit-scrollbar-corner { background: var(--sunken); border-radius: 6px; }
 #scroller::-webkit-scrollbar-thumb { background: var(--edge); border-radius: 6px; border: 2px solid var(--sunken); }
 #graph { display: block; overflow: visible; }
+.node { cursor: auto; }
 .edge { fill: none; stroke: var(--edge); stroke-width: 1.6; transition: stroke .5s; }
 .edge.settled { stroke: var(--line); }
-.edge.hot { stroke: var(--working); stroke-width: 2.6; }
+/* Already implied by a longer path: faint until one of its cards is selected. */
+.edge.implied { opacity: .2; }
+.edge.hot { stroke: var(--working); stroke-width: 2.6; opacity: 1; }
 .arrow { fill: var(--edge); }
 .node { transition: transform .6s ease; }
 .box { fill: var(--surface); stroke: var(--line); stroke-width: 1.2; transition: fill .9s, stroke .9s; }
@@ -222,7 +235,9 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   .banner { padding-inline: 14px; }
   main { display: block; }
   #graphPane { overflow: visible; padding: 12px 14px; }
-  #scroller, #more, #loose { display: none; }
+  #scroller, #more, #zoom, #loose { display: none; }
+  #graphBar { position: static; margin: 0; padding: 0; }
+  #graphBar:has(#toggleDone:not([hidden])) { margin-bottom: 10px; }
   #list { display: block; }
   #next { padding-inline: 14px; }
   #now { background: var(--surface); }
@@ -265,8 +280,17 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
 <main>
   <div id="graphPane" tabindex="0" role="region" data-i18n-label="graphPane">
     <p id="empty" class="muted" data-i18n="loading"></p>
-    <button type="button" class="btn" id="toggleDone" aria-expanded="false" hidden></button>
-    <p id="more" hidden></p>
+    <div id="graphBar">
+      <button type="button" class="btn" id="toggleDone" aria-expanded="false" hidden></button>
+      <p id="more" data-i18n="more" hidden></p>
+      <div id="zoom" role="group" data-i18n-label="zoom" hidden>
+        <button type="button" class="btn" id="zoomOut" data-i18n-label="zoomOut"></button>
+        <span id="zoomLevel" class="num" role="status"></span>
+        <button type="button" class="btn" id="zoomIn" data-i18n-label="zoomIn"></button>
+        <button type="button" class="btn" id="zoomReset" data-i18n-label="zoomReset"><span data-i18n="actualSize"></span></button>
+        <button type="button" class="btn" id="zoomFit"><span data-i18n="zoomFit"></span></button>
+      </div>
+    </div>
     <div id="scroller" role="region" data-i18n-label="viewport">
     <svg id="graph" width="0" height="0" role="group" data-i18n-label="graph">
       <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path class="arrow" d="M0 0L8 4L0 8z"/></marker></defs>
@@ -351,7 +375,9 @@ const ICONS = {
   checks: [['path', { d: 'm3 17 2 2 4-4' }], ['path', { d: 'm3 7 2 2 4-4' }], ['path', { d: 'M13 6h8' }], ['path', { d: 'M13 12h8' }], ['path', { d: 'M13 18h8' }]],
   closed: [['path', { d: 'm9 18 6-6-6-6' }]],
   opened: [['path', { d: 'm6 9 6 6 6-6' }]],
-  right: [['path', { d: 'M5 12h14' }], ['path', { d: 'm12 5 7 7-7 7' }]],
+  plus: [['path', { d: 'M5 12h14' }], ['path', { d: 'M12 5v14' }]],
+  minus: [['path', { d: 'M5 12h14' }]],
+  fit: [['path', { d: 'M8 3H5a2 2 0 0 0-2 2v3' }], ['path', { d: 'M21 8V5a2 2 0 0 0-2-2h-3' }], ['path', { d: 'M3 16v3a2 2 0 0 0 2 2h3' }], ['path', { d: 'M16 21h3a2 2 0 0 0 2-2v-3' }]],
   share: [['circle', { cx: 18, cy: 5, r: 3 }], ['circle', { cx: 6, cy: 12, r: 3 }], ['circle', { cx: 18, cy: 19, r: 3 }], ['path', { d: 'm8.59 13.51 6.83 3.98' }], ['path', { d: 'm15.41 6.51-6.82 3.98' }]],
   save: [['path', { d: 'M12 15V3' }], ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }], ['path', { d: 'm7 10 5 5 5-5' }]],
   copy: [['rect', { x: 8, y: 8, width: 14, height: 14, rx: 2 }], ['path', { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' }]],
@@ -427,8 +453,13 @@ const MESSAGES = {
     settledBy: (list) => `Completed prerequisites: ${list}`,
     edge: (n, settled, list) => `#${n} depends on ${settled ? 'completed ' : ''}${list}`,
     join: (list) => list.join(', '),
-    moreLeft: 'More to the left. Scroll sideways.',
-    moreRight: 'More to the right. Scroll sideways.',
+    more: 'Scroll or drag to see the rest.',
+    zoom: 'Graph zoom',
+    zoomOut: 'Zoom out',
+    zoomIn: 'Zoom in',
+    zoomReset: 'Actual size (100%)',
+    actualSize: 'Actual size',
+    zoomFit: 'Fit all',
     toggleDone: (n, shown) => `${shown ? 'Hide' : 'Show'} ${n} done ${plural(n, 'issue', 'issues')}`,
     waitingOn: (list) => `Waiting on ${list}`,
     unlisted: 'an issue that is not listed',
@@ -621,8 +652,13 @@ const MESSAGES = {
     settledBy: (list) => `完了した前提: ${list}`,
     edge: (n, settled, list) => `#${n}の前提: ${settled ? '完了した ' : ''}${list}`,
     join: (list) => list.join('、'),
-    moreLeft: '左に続きがあります。横にスクロールできます',
-    moreRight: '右に続きがあります。横にスクロールできます',
+    more: '続きはスクロールかドラッグで見られます。',
+    zoom: 'グラフの倍率',
+    zoomOut: '縮小',
+    zoomIn: '拡大',
+    zoomReset: '等倍(100%)に戻す',
+    actualSize: '等倍',
+    zoomFit: '全体を収める',
     toggleDone: (n, shown) => `完了 ${n}件を${shown ? '畳む' : '表示する'}`,
     waitingOn: (list) => `待っている相手: ${list}`,
     unlisted: '一覧にないIssue',
@@ -998,6 +1034,28 @@ const face = (i) => ({
 
 // ---------- Graph layout ----------
 
+// implied:start
+// Whether "b depends on a" already follows from another prerequisite of b. Judged on the
+// issues as they are, not on the collapsed card, which mixes unrelated chains.
+function impliedBy(every) {
+  const before = new Map(every.map((i) => [i.n, i.blockedBy]));
+  return (a, b) => {
+    const seen = new Set([b]);
+    const queue = (before.get(b) ?? []).filter((n) => n !== a);
+    while (queue.length) {
+      const n = queue.pop();
+      if (seen.has(n)) continue;
+      seen.add(n);
+      for (const p of before.get(n) ?? []) {
+        if (p === a) return true;
+        queue.push(p);
+      }
+    }
+    return false;
+  };
+}
+// implied:end
+
 // Columns by dependency depth; order within a column by neighbors' mean position to cut crossings.
 function layout(every, expanded) {
   const done = new Set(expanded ? [] : every.filter((i) => i.status === 'done').map((i) => i.n));
@@ -1007,6 +1065,7 @@ function layout(every, expanded) {
     issues = issues.map((i) => ({ ...i, blockedBy: [...new Set(i.blockedBy.map((b) => (done.has(b) ? GROUP : b)))], settledBy: i.blockedBy.filter((b) => done.has(b)) }));
     if (issues.some((i) => i.blockedBy.includes(GROUP))) issues.unshift({ n: GROUP, status: 'done', group: done.size, blockedBy: [] });
   }
+  const implied = impliedBy(every);
   const byId = new Map(issues.map((i) => [i.n, i]));
   const depth = new Map();
   const depthOf = (n, trail = new Set()) => {
@@ -1105,7 +1164,7 @@ function layout(every, expanded) {
       }
       const settled = byId.get(a).status === 'done';
       const from = a === GROUP ? byId.get(b).settledBy : [a];
-      return { key, a, b, d, settled, label: t.edge(b, settled, refs(from)) };
+      return { key, a, b, d, settled, implied: from.every((n) => implied(n, b)), label: t.edge(b, settled, refs(from)) };
     }),
     width: !cols.length ? 0 : cols.length * (W + GAP) - GAP + 8,
     height: all.length ? Math.max(...all.map((v) => v.y + v.h)) + 8 : 0,
@@ -1187,36 +1246,169 @@ function renderGraph(plan) {
   }, (path, e) => {
     path.setAttribute('d', e.d);
     path.classList.toggle('settled', e.settled);
+    path.classList.toggle('implied', e.implied);
     path.firstChild.textContent = e.label;
     path.ends = [e.a, e.b];
   });
   sizeGraph(plan);
 }
 
-let graphSize = [0, 0];
-function sizeGraph(plan) {
-  if (plan) graphSize = [plan.width, plan.height];
-  const [w, h] = graphSize;
-  const graph = $('graph');
-  const room = $('graphPane').clientWidth - 42;
-  // Shrink a little if that is enough; otherwise scroll sideways inside the frame.
-  const scale = Math.min(1, Math.max(0.82, room / (w || 1)));
-  graph.setAttribute('viewBox', `0 0 ${w || 1} ${h || 1}`);
-  graph.setAttribute('width', h ? w * scale : 0);
-  graph.setAttribute('height', h * scale);
+// ---------- Graph view (zoom and pan) ----------
+
+// The graph opens at 100%. Only the reader changes that; updates keep the zoom and the scroll position.
+const ZOOM_STEPS = [0.6, 0.75, 0.9, 1, 1.25, 1.5, 2];
+const [ZOOM_MIN, ZOOM_MAX] = [ZOOM_STEPS[0], ZOOM_STEPS.at(-1)];
+let plan = null;
+let zoom = 1;
+let restored = false;
+let placed = false;
+const zoomKey = () => `${PRODUCT}-zoom:${state.repo}`;
+
+function sizeGraph(next) {
+  if (next) plan = next;
+  if (!plan) return;
+  const box = $('scroller');
+  $('zoom').hidden = !plan.nodes.length;
+  // The frame is as tall as the graph, up to what is left of the pane below the bar.
+  box.style.maxHeight = `${Math.max(240, $('graphPane').clientHeight - $('graphBar').offsetHeight - 12)}px`;
+  drawZoom();
+  place();
   showOverflow();
 }
+function drawZoom() {
+  const { width: w, height: h } = plan;
+  const graph = $('graph');
+  graph.setAttribute('viewBox', `0 0 ${w || 1} ${h || 1}`);
+  graph.setAttribute('width', h ? w * zoom : 0);
+  graph.setAttribute('height', h * zoom);
+  $('zoomLevel').textContent = `${Math.round(zoom * 100)}%`;
+  $('zoomOut').setAttribute('aria-disabled', zoom <= ZOOM_MIN);
+  $('zoomIn').setAttribute('aria-disabled', zoom >= ZOOM_MAX);
+}
+// Once per page: the zoom chosen for this repository, then the card that waits for someone.
+function place() {
+  const box = $('scroller');
+  if (!state.loaded || !plan.nodes.length || !box.clientWidth) return;
+  if (!restored) {
+    restored = true;
+    const saved = preference(zoomKey());
+    if (saved === 'fit') zoom = fitZoom();
+    else if (Number(saved) >= ZOOM_MIN && Number(saved) <= ZOOM_MAX) zoom = Number(saved);
+    drawZoom();
+  }
+  // Which cards are working is known only once the local records have been read.
+  if (placed || !state.ready) return;
+  placed = true;
+  const target = ['owner', 'working'].map((s) => plan.nodes.find((v) => v.issue.status === s)).find(Boolean);
+  // A reader who has already moved is left alone.
+  if (!target || box.scrollLeft || box.scrollTop) return;
+  // Scroll only along the sides where the card would be out of sight.
+  const [x, y] = [target.x * zoom, target.y * zoom];
+  if (x + W * zoom > box.clientWidth) box.scrollLeft = x + (W * zoom - box.clientWidth) / 2;
+  if (y + target.h * zoom > box.clientHeight) box.scrollTop = y + (target.h * zoom - box.clientHeight) / 2;
+}
+// The only way below ZOOM_MIN.
+function fitZoom() {
+  const box = $('scroller');
+  const fit = Math.min(1, (box.clientWidth - 1) / plan.width, (parseFloat(box.style.maxHeight) - 5) / plan.height);
+  return Math.floor(fit * 1000) / 1000;
+}
+// Keeps the point at (x, y) of the frame where it is; the middle of the frame if not given.
+function setZoom(value, x, y, remember = String(value)) {
+  if (!plan?.nodes.length) return;
+  const box = $('scroller');
+  const next = remember === 'fit' ? value : Math.min(ZOOM_MAX, Math.max(Math.min(ZOOM_MIN, zoom), value));
+  const [px, py] = [x ?? box.clientWidth / 2, y ?? box.clientHeight / 2];
+  const [left, top, ratio] = [box.scrollLeft, box.scrollTop, next / zoom];
+  zoom = next;
+  drawZoom();
+  box.scrollLeft = (left + px) * ratio - px;
+  box.scrollTop = (top + py) * ratio - py;
+  showOverflow();
+  preference(zoomKey(), remember === 'fit' ? remember : String(Math.max(ZOOM_MIN, next)));
+}
+const stepZoom = (by) => setZoom((by > 0 ? ZOOM_STEPS.find((z) => z > zoom + 0.001) : ZOOM_STEPS.findLast((z) => z < zoom - 0.001)) ?? zoom);
+const fitAll = () => setZoom(fitZoom(), 0, 0, 'fit');
+
 function showOverflow() {
   const box = $('scroller');
-  const over = box.clientWidth > 0 && box.scrollWidth > box.clientWidth + 1;
-  const end = box.scrollLeft + box.clientWidth >= box.scrollWidth - 2;
+  const sides = {
+    left: box.scrollLeft > 1,
+    right: box.scrollLeft + box.clientWidth < box.scrollWidth - 1,
+    up: box.scrollTop > 1,
+    down: box.scrollTop + box.clientHeight < box.scrollHeight - 1,
+  };
+  const over = box.clientWidth > 0 && Object.values(sides).some(Boolean);
+  for (const [side, on] of Object.entries(sides)) box.classList.toggle(`more-${side}`, over && on);
   box.classList.toggle('over', over);
-  box.classList.toggle('end', end);
   if (over) box.tabIndex = 0;
   else box.removeAttribute('tabindex');
   $('more').hidden = !over;
-  const text = end ? t.moreLeft : t.moreRight;
-  if (over && $('more').textContent !== text) $('more').replaceChildren(icon('right'), text);
+}
+
+function setUpView() {
+  const box = $('scroller');
+  $('zoomOut').append(icon('minus'));
+  $('zoomIn').append(icon('plus'));
+  $('zoomFit').prepend(icon('fit'));
+  $('zoomOut').addEventListener('click', () => stepZoom(-1));
+  $('zoomIn').addEventListener('click', () => stepZoom(1));
+  $('zoomReset').addEventListener('click', () => setZoom(1));
+  $('zoomFit').addEventListener('click', fitAll);
+  // Plain keys only, so that the browser's own zoom shortcuts stay.
+  const keys = { '+': () => stepZoom(1), '=': () => stepZoom(1), '-': () => stepZoom(-1), 0: () => setZoom(1) };
+  for (const area of [box, $('zoom')]) {
+    area.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || !Object.hasOwn(keys, e.key)) return;
+      e.preventDefault();
+      keys[e.key]();
+    });
+  }
+  const at = (e) => {
+    const r = box.getBoundingClientRect();
+    return [e.clientX - r.left - box.clientLeft, e.clientY - r.top - box.clientTop];
+  };
+  // A trackpad pinch arrives as a wheel with ctrlKey. Without it, the wheel scrolls as usual.
+  box.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const delta = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+    setZoom(zoom * Math.exp(-Math.max(-25, Math.min(25, delta)) / 100), ...at(e));
+  }, { passive: false });
+  // Safari reports a pinch as gesture events instead.
+  let pinchFrom = 1;
+  box.addEventListener('gesturestart', (e) => {
+    e.preventDefault();
+    pinchFrom = zoom;
+  });
+  box.addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    setZoom(pinchFrom * e.scale, ...at(e));
+  });
+
+  // Drag the empty space to move. Cards keep their clicks, and touch scrolls by itself.
+  let drag = null;
+  box.addEventListener('pointerdown', (e) => {
+    const [x, y] = at(e);
+    if (e.button !== 0 || e.pointerType === 'touch' || !box.classList.contains('over')) return;
+    if (e.target.closest('.node') || x > box.clientWidth || y > box.clientHeight) return;
+    e.preventDefault();
+    box.focus({ preventScroll: true });
+    box.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX + box.scrollLeft, y: e.clientY + box.scrollTop };
+    box.classList.add('panning');
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    box.scrollLeft = drag.x - e.clientX;
+    box.scrollTop = drag.y - e.clientY;
+  });
+  box.addEventListener('lostpointercapture', () => {
+    drag = null;
+    box.classList.remove('panning');
+  });
+  box.addEventListener('scroll', showOverflow);
+  new ResizeObserver(() => sizeGraph()).observe($('graphPane'));
 }
 
 function toggleDone(fromCard) {
@@ -1967,8 +2159,7 @@ $('close').addEventListener('click', closeDetail);
 // Escape closes the share dialog by itself, and then leaves the detail pane alone.
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('share').open) closeDetail(); });
 setUpSharing();
-new ResizeObserver(() => sizeGraph()).observe($('graphPane'));
-$('scroller').addEventListener('scroll', showOverflow);
+setUpView();
 $('toggleDone').addEventListener('click', () => toggleDone(false));
 $('notify').addEventListener('click', switchNotify);
 $('repoSelect').addEventListener('change', (e) => { location.search = `?repo=${Number(e.target.value)}`; });

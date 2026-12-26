@@ -796,6 +796,17 @@ test('a thread on a pull request is shown under its issue', () => {
   assert.deepEqual([record.n, record.title], [4, 'Issue 4']);
 });
 
+test('a graph line is faint only when a longer path already implies it', async () => {
+  const block = /\/\/ implied:start\n([\s\S]*?)\/\/ implied:end/.exec(await source('./index.html'))[1];
+  const issues = [[1], [2, 1], [3, 2], [4, 1, 3], [5, 6], [6, 5]].map(([n, ...blockedBy]) => ({ n, blockedBy }));
+  const implied = new Function(`${block}return impliedBy;`)()(issues);
+  assert.equal(implied(1, 4), true);
+  assert.equal(implied(3, 4), false);
+  assert.equal(implied(1, 2), false);
+  // A cycle must end.
+  assert.equal(implied(6, 5), false);
+});
+
 test('the page shows times of day, not how long ago', async () => {
   assert.doesNotMatch(await source('./index.html'), /\bago\b|\u79d2\u524d|\u5206\u524d|\u6642\u9593\u524d|\u65e5\u524d(?!\u63d0)/);
 });
