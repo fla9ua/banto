@@ -35,12 +35,21 @@ Further down are the agents' steps, newest first, each with the time it finished
 </picture>
 </p>
 
-For the whole repository, you can see the time and estimated cost, with cost and tokens per model. Amounts are estimates at API list prices, not your bill, and the share of the main conversation (PM) is shown apart from the agents', as an estimate. [How it is estimated](#the-main-conversations-share).
+The right column shows the estimated cost and time so far: of the agents, of the main conversation (PM, an estimate, shown apart) and in total. Amounts are estimates at API list prices, not your bill. [How it is estimated](#the-main-conversations-share).
 
 <p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/cost-en-dark.png">
-  <img width="312" alt="Estimated cost and time of the agents and of the PM, their total cost, and cost and tokens per model" src="docs/images/cost-en-light.png">
+  <img width="312" alt="Estimated cost and time of the agents and of the PM, and their total cost" src="docs/images/cost-en-light.png">
+</picture>
+</p>
+
+**Summary** in the header opens the repository's numbers so far: issues done, pull requests merged, cost, tokens and time, the median per issue, what the cost is made of by kind of token (rereading the conversation, cache writes, output, input), done issues and cost by day or week, the most expensive issues, and cost and tokens per model. They are counted when you open it. The counts of done issues and merged pull requests come from GitHub itself.
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/summary-en-dark.png">
+  <img width="440" alt="The summary with made-up data: totals, cost by kind of token, done issues and cost by day, and the most expensive issues" src="docs/images/summary-en-light.png">
 </picture>
 </p>
 

@@ -226,8 +226,8 @@ const US_FACTOR = 1.1; // inference_geo "us", on Claude 4.6 and later
 const NO_US_PRICE = ['claude-opus-4-5', 'claude-haiku-4-5'];
 const SEARCH_USD = 10 / 1000; // per web search request
 
-// Cost of one response in USD, or null when the price is not known.
-export function costOf({ model, input, output, cacheRead, cacheWrite, cacheWrite1h = 0, fast, us, searches = 0 }) {
+// The prices that apply to one response, or null when they are not known.
+function ratesOf({ model, input, cacheRead, cacheWrite, fast, us }) {
   const id = String(model).replace(/\[[^\]]*\]$/, '').replace(/-\d{8}$/, '');
   if (!Object.hasOwn(PRICES, id)) return null;
   const long = LONG_PRICES[id] && input + cacheRead + cacheWrite > LONG_PROMPT;
@@ -238,9 +238,29 @@ export function costOf({ model, input, output, cacheRead, cacheWrite, cacheWrite
     [inPrice, write5m, write1h, read] = [inPrice, write5m, write1h, read].map((p) => p * factor);
     outPrice = FAST_PRICES[id][1];
   }
+  return { inPrice, write5m, write1h, read, outPrice, factor: us && !NO_US_PRICE.includes(id) ? US_FACTOR : 1 };
+}
+
+// The same cost by kind of token. It adds up to costOf().
+export function costPartsOf(response) {
+  const rates = ratesOf(response);
+  if (!rates) return null;
+  const { input, output, cacheRead, cacheWrite, cacheWrite1h = 0, searches = 0 } = response;
   const oneHour = Math.min(cacheWrite1h, cacheWrite);
-  const tokens = input * inPrice + (cacheWrite - oneHour) * write5m + oneHour * write1h + cacheRead * read + output * outPrice;
-  return (tokens / 1e6) * (us && !NO_US_PRICE.includes(id) ? US_FACTOR : 1) + searches * SEARCH_USD;
+  const usd = (tokens) => (tokens / 1e6) * rates.factor;
+  return {
+    cacheRead: usd(cacheRead * rates.read),
+    cacheWrite: usd((cacheWrite - oneHour) * rates.write5m + oneHour * rates.write1h),
+    output: usd(output * rates.outPrice),
+    input: usd(input * rates.inPrice),
+    search: searches * SEARCH_USD,
+  };
+}
+
+// Cost of one response in USD, or null when the price is not known.
+export function costOf(response) {
+  const parts = costPartsOf(response);
+  return parts && Object.values(parts).reduce((sum, part) => sum + part, 0);
 }
 
 const tokensOf = (r) => r.input + r.output + r.cacheRead + r.cacheWrite;
@@ -888,7 +908,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     const [countingMain, kept] = [countsMain(github.id), saving()];
     const { tied, pm } = shares(github.issues, local.agents.filter((a) => kept || !a.saved), countingMain ? main : []);
     return {
-      ...buildTotals({ issues: github.issues.filter((i) => !i.labels?.some((l) => l.name === 'roadmap')), prs: github.prs, closed, agents: tied, pm, counts, timeZone }, { usageOf, costOf }),
+      ...buildTotals({ issues: github.issues.filter((i) => !i.labels?.some((l) => l.name === 'roadmap')), prs: github.prs, closed, agents: tied, pm, counts, timeZone }, { usageOf, costOf, costPartsOf }),
       pmReading: mainReading && countingMain,
       countingMain,
       pricesChecked: PRICES_CHECKED,

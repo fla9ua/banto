@@ -268,7 +268,7 @@ for (const lang of ['en', 'ja']) {
   const url = `http://127.0.0.1:${await listen(server, port)}/`;
   const longDir = await mkdtemp(join(tmpdir(), 'banto-demo-'));
   await fakeRecords(longDir, lang, true);
-  const long = createDashboard({ repos: ['/work/recipes'], run: fakeRun(lang, true), projectsDir: longDir, home: join(longDir, 'home'), localMs: 500, githubMs: 800 }).server;
+  const long = createDashboard({ repos: ['/work/recipes'], run: fakeRun(lang, true), projectsDir: longDir, home: join(longDir, 'home'), saveDir: join(longDir, 'saved'), localMs: 500, githubMs: 800 }).server;
   const longUrl = `http://127.0.0.1:${await listen(long, port + 1)}/`;
   for (const scheme of ['light', 'dark']) {
     const context = await browser.newContext({

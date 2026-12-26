@@ -244,6 +244,14 @@ summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 5px 0;
 .legend span { width: 10px; height: 10px; background: var(--working); border: 1.5px solid var(--working); }
 .legend.pm span { background: var(--sunken); }
 #numbers .split { margin-top: 12px; }
+.kindbar { display: block; width: 100%; height: 14px; margin-bottom: 6px; }
+.kindbar rect { stroke: var(--surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.kindbar .cacheRead, .swatch.cacheRead { fill: var(--working); background: var(--working); }
+.kindbar .cacheWrite, .swatch.cacheWrite { fill: var(--review); background: var(--review); }
+.kindbar .output, .swatch.output { fill: var(--done); background: var(--done); }
+.kindbar .input, .swatch.input { fill: var(--owner); background: var(--owner); }
+.kindbar .search, .swatch.search { fill: var(--edge); background: var(--edge); }
+.swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
 .values { width: 100%; border-collapse: collapse; font-size: 12px; }
 .values th, .values td { padding: 2px 0 2px 8px; text-align: right; font-weight: normal; }
 .values th:first-child { padding-left: 0; text-align: left; }
@@ -655,7 +663,11 @@ const MESSAGES = {
       topTitle: 'Most expensive issues (agents only)',
       breakdownTitle: 'Breakdown',
       savingOff: 'Saving numbers is turned off, so only work whose records remain is counted.',
-      tokenKind: 'Tokens',
+      tokenKind: 'Kind',
+      tokens: 'Tokens',
+      share: 'Share',
+      kindTitle: 'Cost by kind of token',
+      kind: { cacheRead: 'Rereading (cache read)', cacheWrite: 'Cache write', output: 'Output', input: 'Input', search: 'Web search' },
       tokensByModel: 'Tokens by model',
       dayNote: 'The cost of each agent and conversation is divided among days by the time spent on each.',
     },
@@ -924,7 +936,11 @@ const MESSAGES = {
       topTitle: '金額の大きいIssue(担当の分)',
       breakdownTitle: '内訳',
       savingOff: '数字の保存がオフのため、記録が残っている分だけを数えています。',
-      tokenKind: 'トークン',
+      tokenKind: '種類',
+      tokens: 'トークン',
+      share: '割合',
+      kindTitle: '金額の内訳(トークンの種類別)',
+      kind: { cacheRead: '読み直し(キャッシュ読取)', cacheWrite: 'キャッシュ書込', output: '出力', input: '入力', search: 'ウェブ検索' },
       tokensByModel: 'モデル別のトークン数',
       dayNote: '日ごとの金額は、担当と会話ごとの金額を、動いていた時間の割合で日に分けたものです。',
     },
@@ -2474,15 +2490,36 @@ function daily({ unit, list }) {
   ];
 }
 
+// Where the money goes, by kind of token: one bar, and the same as text. Rereading and writing the
+// conversation usually make up most of it.
+function byKind(kinds) {
+  const whole = kinds.reduce((sum, k) => sum + k.cost, 0);
+  const share = (k) => (whole ? `${Math.round((k.cost / whole) * 100)}%` : '-');
+  const node = svg('svg', { viewBox: '0 0 100 10', preserveAspectRatio: 'none', class: 'kindbar', 'aria-hidden': 'true' });
+  let x = 0;
+  for (const k of kinds) {
+    const width = whole ? (k.cost / whole) * 100 : 0;
+    const rect = svg('rect', { class: k.kind, x, y: 0, width, height: 10 });
+    const title = svg('title');
+    title.textContent = `${t.sum.kind[k.kind]}: ${usd(k.cost)} (${share(k)})`;
+    rect.append(title);
+    node.append(rect);
+    x += width;
+  }
+  return [
+    el('h4', '', t.sum.kindTitle),
+    node,
+    table('values', [t.sum.tokenKind, t.sum.tokens, t.costRow, t.sum.share], kinds.map((k) => [
+      el('span', '', el('span', `swatch ${k.kind}`), t.sum.kind[k.kind]),
+      k.kind === 'search' ? '' : compact.format(k.tokens), usd(k.cost), share(k)])),
+  ];
+}
+
 function breakdown(data) {
   const sides = ['agents', 'pm'].filter((who) => data[who]);
   if (!sides.length) return [];
-  const kinds = ['input', 'output', 'cacheRead', 'cacheWrite'];
-  const total = (who, k) => data[who].models.reduce((sum, m) => sum + m[k], 0);
   return [
     el('h4', '', t.sum.breakdownTitle),
-    table('values', [t.sum.tokenKind, ...sides.map((who) => t.who[who]), t.who.all],
-      kinds.map((k) => [t[k], ...sides.map((who) => compact.format(total(who, k))), compact.format(sides.reduce((sum, who) => sum + total(who, k), 0))])),
     ...sides.flatMap((who) => [el('p', 'note muted', t.byModel[who]), bars(data[who].models), el('details', '', el('summary', '', t.sum.tokensByModel), tokens(data[who].models))]),
   ];
 }
@@ -2528,6 +2565,7 @@ function drawNumbers(data) {
     empty ? null : costNote(data),
     data.countingMain ? null : el('p', 'note muted', t.pmOff),
     data.saving ? null : el('p', 'note muted', w.savingOff),
+    ...(empty ? [] : byKind(data.kinds)),
     ...daily(data.days),
     data.days.short === null ? null : el('p', 'note muted', w.short(data.days.short, data.done)),
     ...topIssues(data.top),

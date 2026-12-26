@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { costOf, createCollector, usageOf } from './server.mjs';
+import { costOf, costPartsOf, createCollector, usageOf } from './server.mjs';
 import { bucketsOf, buildTotals, countsArgs, dayIn, median, parseCounts, splitByDay } from './totals.mjs';
 
 const at = (iso) => Date.parse(iso);
 const response = (cost) => ({ model: 'claude-sonnet-5-6', input: 100, output: 10, cacheRead: 0, cacheWrite: 0, cost });
 const agent = (issue, spans, ...costs) => ({ issue, spans, usage: new Map(costs.map((cost, i) => [`${issue}-${spans[0]?.[0]}-${i}`, response(cost)])) });
 const issue = (number, state = 'CLOSED', closedAt = '2026-12-02T03:00:00Z') => ({ number, title: `Issue ${number}`, state, stateReason: state === 'CLOSED' ? 'COMPLETED' : '', closedAt, labels: [] });
-const tools = { usageOf, costOf };
+const tools = { usageOf, costOf, costPartsOf };
 
 test('a day is the reader\'s calendar day', () => {
   const late = at('2026-12-01T16:00:00Z');
@@ -58,6 +58,9 @@ test('totals add agents and the PM for amounts, but never their times', () => {
   assert.equal(totals.merged, 7);
   assert.equal(totals.cost, 15);
   assert.equal(totals.tokens, 440);
+  // By kind, the amounts still add up to the total, also where a saved amount differs from today's price.
+  assert.deepEqual(totals.kinds.map((k) => [k.kind, k.tokens]), [['cacheRead', 0], ['cacheWrite', 0], ['output', 40], ['input', 400]]);
+  assert.ok(Math.abs(totals.kinds.reduce((sum, k) => sum + k.cost, 0) - 15) < 1e-9);
   assert.equal(totals.agents.activeMs, 45 * 60_000);
   assert.equal(totals.agentCount, 3);
   assert.equal(totals.since, at('2026-12-01T09:00:00Z'));

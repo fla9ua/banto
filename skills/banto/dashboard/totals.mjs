@@ -104,11 +104,30 @@ function costByDay(items, costOf, dayOf) {
   return days;
 }
 
+// Tokens and amounts by kind of token. An amount saved at an older price keeps its total and is
+// divided in the proportions of today's prices.
+function byKind(items, { costOf, costPartsOf }) {
+  const kinds = Object.fromEntries(['cacheRead', 'cacheWrite', 'output', 'input', 'search'].map((k) => [k, { tokens: 0, cost: 0 }]));
+  const seen = new Set();
+  for (const item of items) {
+    for (const [id, row] of item.usage ?? []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const [kind, sum] of Object.entries(kinds)) sum.tokens += row[kind] ?? 0;
+      const cost = row.cost ?? costOf(row);
+      const parts = cost && costPartsOf(row);
+      const whole = parts ? Object.values(parts).reduce((sum, part) => sum + part, 0) : 0;
+      if (whole) for (const [kind, sum] of Object.entries(kinds)) sum.cost += (parts[kind] * cost) / whole;
+    }
+  }
+  return Object.entries(kinds).filter(([kind, sum]) => kind !== 'search' || sum.cost).map(([kind, sum]) => ({ kind, ...sum }));
+}
+
 const tokensOf = (usage) => (usage?.models ?? []).reduce((sum, m) => sum + m.input + m.output + m.cacheRead + m.cacheWrite, 0);
 
 // agents: this repository's agents. pm: the main conversations' share of it. closed: the closed issues
 // the days are counted from. counts: GitHub's numbers, or null when they could not be had.
-export function buildTotals({ issues = [], prs = [], closed = issues, agents = [], pm = [], counts = null, timeZone, now = Date.now() }, { usageOf, costOf }) {
+export function buildTotals({ issues = [], prs = [], closed = issues, agents = [], pm = [], counts = null, timeZone, now = Date.now() }, { usageOf, costOf, costPartsOf }) {
   const dayOf = dayIn(timeZone);
   const agentsUsage = usageOf(agents);
   const pmUsage = usageOf(pm);
@@ -142,6 +161,7 @@ export function buildTotals({ issues = [], prs = [], closed = issues, agents = [
     cost: known.length ? known.reduce((sum, u) => sum + u.cost, 0) : null,
     unpriced: [agentsUsage, pmUsage].some((u) => u?.unpriced),
     tokens: tokensOf(agentsUsage) + tokensOf(pmUsage),
+    kinds: byKind([...agents, ...pm], { costOf, costPartsOf }),
     agents: agentsUsage,
     pm: pmUsage,
     agentCount: agents.filter((a) => a.usage?.size || a.spans?.length).length,
