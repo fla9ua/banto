@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>issue-pm ダッシュボード</title>
+<title>{{product}} dashboard</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='none' stroke='%232b78c5' stroke-width='3'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -29,6 +29,7 @@ h1 { font-size: 18px; }
 h2 { font-size: 14px; }
 ul, ol { list-style: none; margin: 0; padding: 0; }
 .muted { color: var(--muted); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .mark { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-weight: 600; font-size: 12px; }
 .s-done { color: var(--done); } .s-review { color: var(--review); } .s-working { color: var(--working); }
@@ -129,7 +130,9 @@ aside h2, #now h2 { margin-bottom: 6px; display: flex; align-items: center; gap:
 .stalled { border-left: 3px solid var(--owner); padding-left: 8px; }
 .note { font-size: 12px; margin: 4px 0 0; }
 .tokens { margin: 4px 0 0; }
-.tokens > li { border: 0; padding: 2px 0; }
+.tokens > li { border: 0; padding: 4px 0; }
+.model { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.total { margin: 0; font-weight: 600; }
 .tokens dl { display: grid; grid-template-columns: auto auto auto auto; justify-content: start; gap: 0 8px; margin: 0; font-size: 12px; }
 #detail .tokens dt, .tokens dt { margin: 0; color: var(--muted); }
 .tokens dd { margin: 0; text-align: right; }
@@ -170,58 +173,59 @@ aside h2, #now h2 { margin-bottom: 6px; display: flex; align-items: center; gap:
 <body>
 <header>
   <div class="title">
-    <h1 id="repo">issue-pm</h1>
+    <h1 id="repo">{{product}}</h1>
     <p id="roadmap" class="muted"></p>
-    <p id="repoPicker" hidden><label>表示するリポジトリ <select id="repoSelect"></select></label></p>
+    <p id="repoPicker" hidden><label><span data-i18n="repository"></span> <select id="repoSelect"></select></label></p>
   </div>
   <div class="progress">
-    <p><span>全体の進み具合</span><span id="progressText" class="num"></span></p>
-    <div class="track" id="track" role="progressbar" aria-label="全体の進み具合" aria-valuemin="0"><div class="fill" id="fill"></div></div>
+    <p><span data-i18n="progress"></span><span id="progressText" class="num"></span></p>
+    <div class="track" id="track" role="progressbar" data-i18n-label="progress" aria-valuemin="0"><div class="fill" id="fill"></div></div>
   </div>
-  <ul id="counts" aria-label="状態ごとの件数"></ul>
+  <ul id="counts" data-i18n-label="counts"></ul>
   <div class="meta muted">
     <p id="conn" role="status"></p>
     <p><button type="button" class="btn" id="notify" hidden></button></p>
-    <p class="num">最終更新 <span id="updated">-</span></p>
-    <p class="num">GitHub確認 <span id="checked">-</span></p>
+    <p class="num"><span data-i18n="updated"></span> <span id="updated">-</span></p>
+    <p class="num"><span data-i18n="checked"></span> <span id="checked">-</span></p>
+    <p><label><span data-i18n="language"></span> <select id="lang"></select></label></p>
   </div>
 </header>
 <div class="banner" id="error" role="alert" hidden></div>
-<section id="next" aria-labelledby="nextTitle" aria-live="polite" hidden><h2 id="nextTitle">次に起きること</h2><ul id="nextList"></ul></section>
+<section id="next" aria-labelledby="nextTitle" aria-live="polite" hidden><h2 id="nextTitle" data-i18n="nextTitle"></h2><ul id="nextList"></ul></section>
 <main>
-  <div id="graphPane" tabindex="0" role="region" aria-label="Issueの依存関係">
-    <p id="empty" class="muted">GitHubから読み込んでいます。</p>
+  <div id="graphPane" tabindex="0" role="region" data-i18n-label="graphPane">
+    <p id="empty" class="muted" data-i18n="loading"></p>
     <button type="button" class="btn" id="toggleDone" aria-expanded="false" hidden></button>
     <p id="more" hidden></p>
-    <div id="scroller" role="region" aria-label="依存グラフの表示枠">
-    <svg id="graph" width="0" height="0" role="group" aria-label="依存グラフ(左が先に片付けるもの)">
+    <div id="scroller" role="region" data-i18n-label="viewport">
+    <svg id="graph" width="0" height="0" role="group" data-i18n-label="graph">
       <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path class="arrow" d="M0 0L8 4L0 8z"/></marker></defs>
       <g id="edges"></g>
       <g id="nodes"></g>
     </svg>
     </div>
-    <div id="loose" hidden><h2>依存関係のないIssue</h2><ul id="looseList"></ul></div>
-    <ol id="list" aria-label="Issueの一覧(依存の順)"></ol>
+    <div id="loose" hidden><h2 data-i18n="loose"></h2><ul id="looseList"></ul></div>
+    <ol id="list" data-i18n-label="list"></ol>
   </div>
-  <aside aria-label="動き">
+  <aside data-i18n-label="activity">
     <div id="now">
-      <section><h2>あなたの判断待ち</h2><ul id="owner" class="rows"></ul><p class="muted" id="noOwner">判断待ちはありません。</p></section>
-      <section><h2>いま動いている担当</h2><ul id="agents" class="rows"></ul><p class="muted" id="noAgents">動いている担当はいません。</p></section>
+      <section><h2 data-i18n="ownerTitle"></h2><ul id="owner" class="rows"></ul><p class="muted" id="noOwner" data-i18n="noOwner"></p></section>
+      <section><h2 data-i18n="agentsTitle"></h2><ul id="agents" class="rows"></ul><p class="note s-owner" id="records" hidden></p><p class="muted" id="noAgents" data-i18n="noAgents"></p></section>
     </div>
-    <section><h2>最近の動き</h2><ul id="activity" class="rows"></ul><p class="muted" id="noActivity">まだ動きはありません。</p></section>
-    <section><h2>担当の使用量(合計)</h2><div id="totals"></div></section>
+    <section><h2 data-i18n="recent"></h2><ul id="activity" class="rows"></ul><p class="muted" id="noActivity" data-i18n="noActivity"></p></section>
+    <section><h2 data-i18n="totalsTitle"></h2><div id="totals"></div></section>
   </aside>
-  <div id="detail" role="dialog" aria-label="Issueの詳細" hidden>
-    <div class="head"><span id="detailStatus"></span><button id="close" type="button">閉じる</button></div>
+  <div id="detail" role="dialog" data-i18n-label="detail" hidden>
+    <div class="head"><span id="detailStatus"></span><button id="close" type="button"><span data-i18n="close"></span></button></div>
     <h2 id="detailTitle"></h2>
     <dl id="detailBody"></dl>
-    <div id="historyBox"><h3>担当の作業履歴</h3><p class="note muted" id="historyNote"></p><ol id="history"></ol></div>
+    <div id="historyBox"><h3 data-i18n="historyTitle"></h3><p class="note muted" id="historyNote"></p><ol id="history"></ol></div>
   </div>
 </main>
 <script>
 'use strict';
-// アイコンは Lucide (ISC License, Copyright (c) Lucide Icons and Contributors)。
-// x と external-link は Feather 由来 (MIT License, Copyright (c) 2013-present Cole Bemis)。
+// Icons are from Lucide (ISC License, Copyright (c) Lucide Icons and Contributors).
+// x and external-link come from Feather (MIT License, Copyright (c) 2013-present Cole Bemis).
 const ICONS = {
   done: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'm16 9-5.5 5.5L8 12' }]],
   dropped: [['circle', { cx: 12, cy: 12, r: 10 }], ['path', { d: 'M4.929 4.929 19.07 19.071' }]],
@@ -244,12 +248,302 @@ const ICONS = {
   right: [['path', { d: 'M5 12h14' }], ['path', { d: 'm12 5 7 7-7 7' }]],
   external: [['path', { d: 'M15 3h6v6' }], ['path', { d: 'M10 14 21 3' }], ['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }]],
 };
-const STATUS = { done: '完了', dropped: '取り下げ', review: 'レビュー待ち', working: '作業中', owner: 'あなたの判断待ち', ready: '着手できる', waiting: '待ち' };
-const CI = { running: ['CI実行中', 'running', 's-working'], success: ['CI成功', 'done', 's-ready'], failure: ['CI失敗', 'fail', 's-fail'], none: ['CIなし', 'dropped', 's-waiting'] };
-const KIND = { merged: ['マージ', 'merged', 's-review'], done: ['完了', 'done', 's-done'], opened: ['新しいPR', 'review', 's-working'] };
+// The server fills in the product name. Rename it in server.mjs.
+const PRODUCT = '{{product}}';
+const STORAGE = { lang: `${PRODUCT}-lang`, notify: `${PRODUCT}-notify` };
+// messages:start
+const plural = (n, one, many) => (n === 1 ? one : many);
+const MESSAGES = {
+  en: {
+    name: 'English',
+    pageName: `${PRODUCT} dashboard`,
+    language: 'Language',
+    repository: 'Repository',
+    progress: 'Overall progress',
+    progressText: (done, total, percent) => `${done} / ${total} done (${percent}%)`,
+    counts: 'Issues by status',
+    updated: 'Updated',
+    checked: 'GitHub checked',
+    nextTitle: 'What happens next',
+    graphPane: 'Issue dependencies',
+    viewport: 'Dependency graph viewport',
+    graph: 'Dependency graph (start from the left)',
+    loose: 'Issues without dependencies',
+    list: 'Issues in dependency order',
+    activity: 'Activity',
+    ownerTitle: 'Needs you',
+    noOwner: 'Nothing needs you.',
+    agentsTitle: 'Running agents',
+    noAgents: 'No agents are running.',
+    recent: 'Recent activity',
+    noActivity: 'No activity yet.',
+    totalsTitle: 'Agent usage (total)',
+    detail: 'Issue details',
+    close: 'Close',
+    historyTitle: 'Agent history',
+    loading: 'Loading from GitHub.',
+    noIssues: 'No issues.',
+    noData: 'Could not load anything from GitHub.',
+    status: { done: 'Done', dropped: 'Dropped', review: 'In review', working: 'Working', owner: 'Needs you', ready: 'Ready', waiting: 'Waiting' },
+    ci: { running: 'CI running', success: 'CI passed', failure: 'CI failed', none: 'No CI' },
+    kind: { merged: 'Merged', done: 'Done', opened: 'New PR' },
+    ago: { s: (n) => `${n}s ago`, m: (n) => `${n}m ago`, h: (n) => `${n}h ago`, d: (n) => `${n}d ago` },
+    duration: (h, m) => (h ? `${h} h ${m} min` : m ? `${m} min` : 'under 1 min'),
+    tokensTitle: (n, count) => `${count} ${plural(n, 'token', 'tokens')}`,
+    input: 'Input',
+    output: 'Output',
+    cacheRead: 'Cache read',
+    cacheWrite: 'Cache write',
+    cost: 'Cost',
+    costRow: 'Estimated cost',
+    totalCost: (amount) => `Estimated cost: ${amount}`,
+    unpriced: 'Price unknown',
+    partly: 'unknown prices not included',
+    costNote: (date) => `Estimated at API list prices as of ${date}. Not what a subscription bills you.`,
+    checksLabel: 'Acceptance criteria: ',
+    checks: (done, total) => `${done}/${total}`,
+    quiet: 'Quiet',
+    doneCount: (n) => `${n} done`,
+    openGroup: 'Click to expand',
+    settledBy: (list) => `Completed prerequisites: ${list}`,
+    edge: (n, settled, list) => `#${n} depends on ${settled ? 'completed ' : ''}${list}`,
+    join: (list) => list.join(', '),
+    moreLeft: 'More to the left. Scroll sideways.',
+    moreRight: 'More to the right. Scroll sideways.',
+    toggleDone: (n, shown) => `${shown ? 'Hide' : 'Show'} ${n} done ${plural(n, 'issue', 'issues')}`,
+    waitingOn: (list) => `Waiting on ${list}`,
+    unlisted: 'an issue that is not listed',
+    stuck: (n) => `#${n} may be stuck`,
+    stuckNote: 'No new records for over 10 minutes. A long command may be running.',
+    unknownModel: 'Unknown model',
+    totalTime: (d) => `Total time: ${d}`,
+    totalsNote: 'Covers only agents tied to issues in this repository, not the main conversation. Gaps over 10 minutes are left out, and parallel work counts once.',
+    noRecords: 'No records',
+    unavailable: 'Unavailable',
+    records: {
+      missing: 'Can’t show agents: Claude Code session records were not found. Issues still update.',
+      unreadable: 'Can’t show agents: Claude Code session records can’t be read. Issues still update.',
+      format: 'Can’t show agents: Claude Code session records are in an unrecognized format. Issues still update.',
+    },
+    checksRow: 'Acceptance criteria',
+    checksDetail: (done, total) => `${done} of ${total} checked`,
+    none: 'None',
+    waitingRow: 'Waiting on',
+    moreIssues: (n) => `${n} more`,
+    settledRow: 'Completed prerequisites',
+    blocksRow: 'Waiting on this issue',
+    draft: 'Draft',
+    agentRow: { stalled: 'Agent (may be stuck)', active: 'Agent (running)', idle: 'Agent' },
+    lastActivity: (model) => `${model}, last activity `,
+    timeRow: 'Time spent',
+    timeNote: 'From each agent’s first record to its last. Gaps over 10 minutes are left out, and parallel work counts once.',
+    tokensRow: 'Tokens',
+    worktreeRow: 'Worktree',
+    lastCommit: 'Last commit: ',
+    dirty: (n) => `Uncommitted changes: ${n} ${plural(n, 'file', 'files')}`,
+    labelsRow: 'Labels',
+    openIssue: (n) => `Open issue #${n}`,
+    historyLoading: 'Loading.',
+    historyFailed: 'Could not load the history.',
+    historyLatest: (shown, total) => `Oldest first. Showing the latest ${shown} of ${total}.`,
+    historyAll: (n) => `Oldest first, ${n} ${plural(n, 'entry', 'entries')}.`,
+    notifyBlocked: 'Allow notifications for this page in your browser settings',
+    notifyDenied: 'Notifications blocked',
+    notifyOn: 'Notifications on (click to stop)',
+    notifyOff: 'Turn on notifications',
+    alert: { owner: 'Needs you', ci: 'CI failed', stall: 'Agent may be stuck' },
+    alertCi: (n, pr) => `CI failed on PR #${pr} for #${n}`,
+    alertStall: (n) => `No new records from the agent on #${n} for over 10 minutes. A long command may be running.`,
+    titleCount: {
+      owner: (n) => `${n} ${plural(n, 'needs', 'need')} you`,
+      ci: (n) => `${n} CI failed`,
+      stall: (n) => `${n} quiet`,
+    },
+    githubFailed: (time, reason) => `Could not update from GitHub. ${time ? `Showing data from ${time}.` : 'Nothing has loaded yet.'} (${reason})`,
+    localFailed: (reason) => `Could not read local data. (${reason})`,
+    errors: {
+      rate: () => 'GitHub API rate limit reached',
+      'gh-missing': () => 'GitHub CLI (gh) was not found',
+      'gh-auth': () => 'GitHub CLI is not signed in. Run gh auth login',
+      'git-missing': () => 'Git was not found',
+      other: (detail) => detail,
+    },
+    connecting: 'Connecting',
+    online: 'Connected',
+    offline: 'Disconnected (retrying)',
+    refs: (ids) => {
+      const n = ids.map((i) => `#${i}`);
+      if (n.length > 4) return `${n.slice(0, 3).join(', ')} and ${n.length - 3} more`;
+      return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0];
+    },
+    next: {
+      allDone: () => 'All issues are done.',
+      ciFailed: (l, ids) => `CI failed on ${l}. ${plural(ids.length, 'It', 'They')} can be reviewed once fixed.`,
+      owner: (l, ids, then) => `${l} ${plural(ids.length, 'needs', 'need')} you.${then ? ` That unblocks ${then}.` : ''}`,
+      unblocks: (l, ids, then) => `${then} can start when ${l} ${plural(ids.length, 'is', 'are')} done.`,
+      checking: (l) => `${l} can be reviewed once CI passes.`,
+      reviewing: (l) => `${l} can be merged after review.`,
+      ready: (l, ids) => `${l} ${plural(ids.length, 'is', 'are')} ready to start.`,
+      running: (l) => `Work on ${l} is in progress.`,
+      nothing: () => 'No issue is ready to start.',
+    },
+  },
+  // ja:start
+  ja: {
+    name: '日本語',
+    pageName: `${PRODUCT} ダッシュボード`,
+    language: '言語',
+    repository: '表示するリポジトリ',
+    progress: '全体の進み具合',
+    progressText: (done, total, percent) => `${done} / ${total} 完了(${percent}%)`,
+    counts: '状態ごとの件数',
+    updated: '最終更新',
+    checked: 'GitHub確認',
+    nextTitle: '次に起きること',
+    graphPane: 'Issueの依存関係',
+    viewport: '依存グラフの表示枠',
+    graph: '依存グラフ(左が先に片付けるもの)',
+    loose: '依存関係のないIssue',
+    list: 'Issueの一覧(依存の順)',
+    activity: '動き',
+    ownerTitle: 'あなたの判断待ち',
+    noOwner: '判断待ちはありません。',
+    agentsTitle: 'いま動いている担当',
+    noAgents: '動いている担当はいません。',
+    recent: '最近の動き',
+    noActivity: 'まだ動きはありません。',
+    totalsTitle: '担当の使用量(合計)',
+    detail: 'Issueの詳細',
+    close: '閉じる',
+    historyTitle: '担当の作業履歴',
+    loading: 'GitHubから読み込んでいます。',
+    noIssues: 'Issueはありません。',
+    noData: 'GitHubから情報を取れませんでした。',
+    status: { done: '完了', dropped: '取り下げ', review: 'レビュー待ち', working: '作業中', owner: 'あなたの判断待ち', ready: '着手できる', waiting: '待ち' },
+    ci: { running: 'CI実行中', success: 'CI成功', failure: 'CI失敗', none: 'CIなし' },
+    kind: { merged: 'マージ', done: '完了', opened: '新しいPR' },
+    ago: { s: (n) => `${n}秒前`, m: (n) => `${n}分前`, h: (n) => `${n}時間前`, d: (n) => `${n}日前` },
+    duration: (h, m) => (h ? `${h}時間${m}分` : m ? `${m}分` : '1分未満'),
+    tokensTitle: (n, count) => `${count}トークン`,
+    input: '入力',
+    output: '出力',
+    cacheRead: 'キャッシュ読取',
+    cacheWrite: 'キャッシュ書込',
+    cost: '金額',
+    costRow: '金額の目安',
+    totalCost: (amount) => `金額の目安 ${amount}`,
+    unpriced: '単価が不明',
+    partly: '単価が不明な分を除く',
+    costNote: (date) => `APIの標準料金(${date}時点)に換算した目安です。定額プランの請求額ではありません。`,
+    checksLabel: '',
+    checks: (done, total) => `条件 ${done}/${total}`,
+    quiet: '動きなし',
+    doneCount: (n) => `完了 ${n}件`,
+    openGroup: '押すと開きます',
+    settledBy: (list) => `完了した前提: ${list}`,
+    edge: (n, settled, list) => `#${n}の前提: ${settled ? '完了した ' : ''}${list}`,
+    join: (list) => list.join('、'),
+    moreLeft: '左に続きがあります。横にスクロールできます',
+    moreRight: '右に続きがあります。横にスクロールできます',
+    toggleDone: (n, shown) => `完了 ${n}件を${shown ? '畳む' : '表示する'}`,
+    waitingOn: (list) => `待っている相手: ${list}`,
+    unlisted: '一覧にないIssue',
+    stuck: (n) => `#${n} 止まっているかもしれません`,
+    stuckNote: '10分以上、記録が増えていません。長いコマンドの実行中かもしれません。',
+    unknownModel: 'モデル不明',
+    totalTime: (d) => `所要時間の合計 ${d}`,
+    totalsNote: 'このリポジトリのIssueに結び付いた担当の記録だけです(PM本体の分は含みません)。時間は10分以上記録がない間を除き、並行した分の重なりは1回だけ数えます。',
+    noRecords: '記録なし',
+    unavailable: '表示できません',
+    records: {
+      missing: '担当の状況を表示できません。Claude Codeの記録が見つかりません。Issueの表示は更新されます。',
+      unreadable: '担当の状況を表示できません。Claude Codeの記録を読めません。Issueの表示は更新されます。',
+      format: '担当の状況を表示できません。Claude Codeの記録の形式が変わった可能性があります。Issueの表示は更新されます。',
+    },
+    checksRow: '受け入れ条件',
+    checksDetail: (done, total) => `条件 ${done}/${total}(チェックが入った数/全体)`,
+    none: '記載なし',
+    waitingRow: '待っている相手',
+    moreIssues: (n) => `ほか${n}件`,
+    settledRow: '完了した前提',
+    blocksRow: 'このIssueを待っているもの',
+    draft: '下書き',
+    agentRow: { stalled: '担当(止まっているかもしれません)', active: '担当(動いている)', idle: '担当' },
+    lastActivity: (model) => `${model}、最後の動き `,
+    timeRow: '所要時間',
+    timeNote: '担当の最初の記録から最後まで。10分以上記録がない間は除き、並行した分の重なりは1回だけ数えます。',
+    tokensRow: 'トークン数',
+    worktreeRow: '作業ツリー',
+    lastCommit: '最後のコミット: ',
+    dirty: (n) => `未コミットの変更: ${n}ファイル`,
+    labelsRow: 'ラベル',
+    openIssue: (n) => `Issue #${n} を開く`,
+    historyLoading: '読み込んでいます。',
+    historyFailed: '履歴を取得できませんでした。',
+    historyLatest: (shown, total) => `古い順。直近の${shown}件だけを表示しています(全${total}件)。`,
+    historyAll: (n) => `古い順、${n}件。`,
+    notifyBlocked: 'ブラウザの設定で、このページの通知を許可すると使えます',
+    notifyDenied: '通知は拒否されています',
+    notifyOn: '通知はオン(押すと止める)',
+    notifyOff: '通知を受け取る',
+    alert: { owner: 'あなたの判断待ち', ci: 'CI失敗', stall: '担当が止まっているかもしれません' },
+    alertCi: (n, pr) => `#${n} のPR #${pr} でCIが失敗しました`,
+    alertStall: (n) => `#${n} の担当の記録が10分以上増えていません。長いコマンドの実行中かもしれません`,
+    titleCount: { owner: (n) => `判断待ち${n}`, ci: (n) => `CI失敗${n}`, stall: (n) => `動きなし${n}` },
+    githubFailed: (time, reason) => `GitHubの取得に失敗しました。${time ? `表示は ${time} 時点の情報です。` : 'まだ一度も取得できていません。'}(${reason})`,
+    localFailed: (reason) => `手元の情報の取得に失敗しました。(${reason})`,
+    errors: {
+      rate: () => 'GitHub APIの残量がありません',
+      'gh-missing': () => 'GitHub CLI(gh)が見つかりません',
+      'gh-auth': () => 'GitHub CLIにログインしていません。gh auth login を実行してください',
+      'git-missing': () => 'Gitが見つかりません',
+      other: (detail) => detail,
+    },
+    connecting: '接続しています',
+    online: '接続中',
+    offline: '切断(再接続中)',
+    refs: (ids) => {
+      const n = ids.map((i) => `#${i}`);
+      if (n.length > 4) return `${n.slice(0, 3).join('、')}ほか${n.length - 3}件`;
+      return n.length > 1 ? `${n.slice(0, -1).join('、')}と${n.at(-1)}` : n[0];
+    },
+    next: {
+      allDone: () => 'すべてのIssueが完了しています。',
+      ciFailed: (l) => `${l}のCIが失敗しています。直して通ると、レビューに進めます。`,
+      owner: (l, ids, then) => `${l}は、あなたの判断待ちです。${then ? `片付くと、${then}を始められます。` : ''}`,
+      unblocks: (l, ids, then) => `${l}が終わると、${then}を始められます。`,
+      checking: (l) => `${l}は、CIが通るとレビューに進めます。`,
+      reviewing: (l) => `${l}は、レビューが通ればマージできます。`,
+      ready: (l) => `${l}は、すぐに着手できます。`,
+      running: (l) => `${l}の作業が進んでいます。`,
+      nothing: () => 'いま着手できるIssueはありません。',
+    },
+  },
+  // ja:end
+};
+// messages:end
+
+const preference = (key, value) => {
+  try {
+    if (value !== undefined) localStorage.setItem(key, value);
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const browserLanguages = navigator.languages?.length ? navigator.languages : [navigator.language ?? 'en'];
+const chosen = preference(STORAGE.lang);
+const LANG = Object.hasOwn(MESSAGES, chosen ?? '') ? chosen : /^ja\b/i.test(browserLanguages[0]) ? 'ja' : 'en';
+// English keeps the reader's regional date and time style (en-GB and so on).
+const LOCALE = LANG === 'ja' ? 'ja-JP' : browserLanguages.find((l) => /^en\b/i.test(l)) ?? 'en-US';
+const t = MESSAGES[LANG];
+
+const STATUSES = Object.keys(MESSAGES.en.status);
+const CI = { running: ['running', 's-working'], success: ['done', 's-ready'], failure: ['fail', 's-fail'], none: ['dropped', 's-waiting'] };
+const KIND = { merged: ['merged', 's-review'], done: ['done', 's-done'], opened: ['review', 's-working'] };
 const W = 186;
 const GAP = 26;
-const GROUP = 0; // 畳んだ完了Issueをまとめる札の番号(Issue番号は1から)
+const GROUP = 0; // number of the card that stands for collapsed done issues (issues start at 1)
 const REPO = /^\d+$/.exec(new URLSearchParams(location.search).get('repo') ?? '')?.[0] ?? '0';
 const SVG = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -271,36 +565,43 @@ function icon(name) {
   return node;
 }
 const mark = (name, text, cls) => el('span', `mark ${cls}`, icon(name), text);
-const statusMark = (s) => mark(s, STATUS[s], `s-${s}`);
-const ciMark = (ci) => mark(CI[ci][1], CI[ci][0], CI[ci][2]);
+const statusMark = (s) => mark(s, t.status[s], `s-${s}`);
+const ciMark = (ci) => mark(CI[ci][0], t.ci[ci], CI[ci][1]);
+const refs = (ids) => t.join(ids.map((n) => `#${n}`));
 
 function ago(at) {
   const s = Math.max(0, Math.round((Date.now() - at) / 1000));
-  if (s < 60) return `${s}秒前`;
-  if (s < 3600) return `${Math.floor(s / 60)}分前`;
-  if (s < 86400) return `${Math.floor(s / 3600)}時間前`;
-  return `${Math.floor(s / 86400)}日前`;
+  if (s < 60) return t.ago.s(s);
+  if (s < 3600) return t.ago.m(Math.floor(s / 60));
+  if (s < 86400) return t.ago.h(Math.floor(s / 3600));
+  return t.ago.d(Math.floor(s / 86400));
 }
 function time(at) {
   const span = el('span', 'num', ago(at));
   span.dataset.at = at;
   return span;
 }
-const clock = (at) => new Date(at).toLocaleTimeString('ja-JP');
+const clock = (at) => new Date(at).toLocaleTimeString(LOCALE);
+const monthDay = new Intl.DateTimeFormat(LOCALE, { month: LANG === 'ja' ? 'numeric' : 'short', day: 'numeric' });
 function duration(ms) {
   const m = Math.floor(ms / 60000);
-  if (m < 1) return '1分未満';
-  return m < 60 ? `${m}分` : `${Math.floor(m / 60)}時間${m % 60}分`;
+  return t.duration(Math.floor(m / 60), m % 60);
 }
-const compact = new Intl.NumberFormat('ja-JP', { notation: 'compact', maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1 });
 function amount(n) {
   const dd = el('dd', 'num', compact.format(n));
-  dd.title = `${n.toLocaleString('ja-JP')}トークン`;
+  dd.title = t.tokensTitle(n, n.toLocaleString(LOCALE));
   return dd;
 }
-const tokens = (models) => el('ul', 'tokens', ...models.map((m) => el('li', '', el('span', '', m.model),
-  el('dl', '', el('dt', '', '入力'), amount(m.input), el('dt', '', '出力'), amount(m.output),
-    el('dt', '', 'キャッシュ読取'), amount(m.cacheRead), el('dt', '', 'キャッシュ書込'), amount(m.cacheWrite)))));
+// US dollars in both languages; no currency conversion.
+const usd = (value) => (value > 0 && value < 0.01 ? '<$0.01'
+  : `$${value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const costText = (cost, unpriced) => (cost === null ? t.unpriced : `${usd(cost)}${unpriced ? ` (${t.partly})` : ''}`);
+const costNote = () => el('p', 'note muted', t.costNote(state.pricesChecked));
+const tokens = (models) => el('ul', 'tokens', ...models.map((m) => el('li', '',
+  el('span', 'model', el('span', '', m.model), el('strong', 'num', costText(m.cost))),
+  el('dl', '', el('dt', '', t.input), amount(m.input), el('dt', '', t.output), amount(m.output),
+    el('dt', '', t.cacheRead), amount(m.cacheRead), el('dt', '', t.cacheWrite), amount(m.cacheWrite)))));
 function external(url, text) {
   const a = el('a', '', text, ' ', icon('external'));
   if (/^https:\/\//.test(url)) a.href = url;
@@ -309,9 +610,9 @@ function external(url, text) {
   return a;
 }
 
-// ---------- 差分だけを描き直す ----------
+// ---------- Redraw only what changed ----------
 
-// 内容(sig)が変わった要素だけ中身を作り直し、並びは必要な分だけ動かす。
+// Rebuild only elements whose content (sig) changed, and move only what must move.
 function keyed(parent, items, key, create, update) {
   const old = parent.keyed ?? new Map();
   const next = new Map();
@@ -343,25 +644,25 @@ function flash(node) {
   node.flashTimer = setTimeout(() => node.classList.remove('changed'), 1900);
 }
 
-// ---------- 札 ----------
+// ---------- Cards ----------
 
-// 札の下段(CI、受け入れ条件、動きのない担当)。3つそろうと2行になる
+// The card's bottom row (CI, acceptance criteria, quiet agent). All three take two lines.
 const footCount = (i) => [i.pr, i.checks?.total, i.stalled].filter(Boolean).length;
 const cardHeight = (i) => (i.status === 'done' ? 52 : 72 + (footCount(i) ? (footCount(i) > 2 ? 40 : 21) : 0));
-// 札に出すものだけを取り出す(時刻や使用量の変化で描き直さないように)
+// Only what a card shows, so that changes in times or usage do not redraw it.
 const face = (i) => ({
   n: i.n, title: i.title, status: i.status, group: i.group, stalled: i.stalled,
   pr: i.pr ? { ci: i.pr.ci } : null, checks: i.checks, waitingOn: i.waitingOn, settledBy: i.settledBy,
 });
 
-// ---------- グラフの配置 ----------
+// ---------- Graph layout ----------
 
-// 依存の深さで列を決め、隣の列の平均位置で並べ替えて線の交差を減らす。
+// Columns by dependency depth; order within a column by neighbors' mean position to cut crossings.
 function layout(every, expanded) {
   const done = new Set(expanded ? [] : every.filter((i) => i.status === 'done').map((i) => i.n));
   let issues = every.filter((i) => !done.has(i.n));
   if (done.size) {
-    // 完了は1枚にまとめ、未完了への依存の線はその札から引く
+    // Done issues collapse into one card, and lines to open issues start from it.
     issues = issues.map((i) => ({ ...i, blockedBy: [...new Set(i.blockedBy.map((b) => (done.has(b) ? GROUP : b)))], settledBy: i.blockedBy.filter((b) => done.has(b)) }));
     if (issues.some((i) => i.blockedBy.includes(GROUP))) issues.unshift({ n: GROUP, status: 'done', group: done.size, blockedBy: [] });
   }
@@ -388,7 +689,7 @@ function layout(every, expanded) {
     verts.set(i.n, v);
     put(v);
   }
-  // 列を飛び越える線には、通り道になる仮の点を置く
+  // Lines that skip columns get placeholder points to pass through.
   const chains = links.map(([a, b]) => {
     const chain = [verts.get(a)];
     for (let c = chain[0].col + 1; c < verts.get(b).col; c++) {
@@ -430,7 +731,7 @@ function layout(every, expanded) {
   best.forEach((col, i) => (cols[i] = col));
   index();
 
-  // いちばん詰まった列の高さに収めながら、つながる相手の高さに寄せる
+  // Pull each card toward its neighbors while staying within the tallest column.
   for (const col of cols) col.reduce((y, v) => ((v.y = y), y + v.h + 16), 0);
   const limit = Math.max(0, ...cols.map((col) => col.reduce((sum, v) => sum + v.h + 16, -16)));
   for (let pass = 0; pass < 9; pass++) {
@@ -463,14 +764,14 @@ function layout(every, expanded) {
       }
       const settled = byId.get(a).status === 'done';
       const from = a === GROUP ? byId.get(b).settledBy : [a];
-      return { key, a, b, d, settled, label: `#${b}の前提: ${settled ? '完了した ' : ''}${from.map((n) => `#${n}`).join('、')}` };
+      return { key, a, b, d, settled, label: t.edge(b, settled, refs(from)) };
     }),
     width: !cols.length ? 0 : cols.length * (W + GAP) - GAP + 8,
     height: all.length ? Math.max(...all.map((v) => v.y + v.h)) + 8 : 0,
   };
 }
 
-// ---------- 画面 ----------
+// ---------- Screen ----------
 
 let state = null;
 let selected = null;
@@ -482,12 +783,13 @@ const lastStatus = new Map();
 let seenActivity = null;
 
 const cardContent = (i, extra) => {
-  const checks = i.checks.total ? mark('checks', `条件 ${i.checks.done}/${i.checks.total}`, 'muted') : null;
+  const checks = i.checks.total
+    ? el('span', 'mark muted', icon('checks'), el('span', 'sr', t.checksLabel), t.checks(i.checks.done, i.checks.total)) : null;
   const done = i.status === 'done';
   const foot = [
     i.pr ? ciMark(i.pr.ci) : null,
     done ? null : checks,
-    i.stalled ? mark('alert', '動きなし', 's-owner') : null,
+    i.stalled ? mark('alert', t.quiet, 's-owner') : null,
   ].filter(Boolean);
   return [
     el('span', 'top', el('span', 'ids', el('strong', 'num', `#${i.n}`), statusMark(i.status)), done ? checks : null),
@@ -528,12 +830,12 @@ function renderGraph(plan) {
     g.classList.toggle('fail', v.issue.pr?.ci === 'failure');
     if (v.id !== GROUP) {
       button.dataset.n = v.id;
-      button.title = v.issue.settledBy?.length ? `完了した前提: ${v.issue.settledBy.map((n) => `#${n}`).join('、')}` : '';
+      button.title = v.issue.settledBy?.length ? t.settledBy(refs(v.issue.settledBy)) : '';
     }
     const content = JSON.stringify(v.issue);
     if (button.content !== content) {
       button.replaceChildren(...(v.id === GROUP
-        ? [el('span', 'top', mark('done', `完了 ${v.issue.group}件`, 's-done')), el('span', 'muted name', '押すと開きます')]
+        ? [el('span', 'top', mark('done', t.doneCount(v.issue.group), 's-done')), el('span', 'muted name', t.openGroup)]
         : cardContent(v.issue)));
       button.content = content;
     }
@@ -557,7 +859,7 @@ function sizeGraph(plan) {
   const [w, h] = graphSize;
   const graph = $('graph');
   const room = $('graphPane').clientWidth - 42;
-  // 少しはみ出すだけなら縮め、大きいときは枠の中で横に送る
+  // Shrink a little if that is enough; otherwise scroll sideways inside the frame.
   const scale = Math.min(1, Math.max(0.82, room / (w || 1)));
   graph.setAttribute('viewBox', `0 0 ${w || 1} ${h || 1}`);
   graph.setAttribute('width', h ? w * scale : 0);
@@ -573,7 +875,7 @@ function showOverflow() {
   if (over) box.tabIndex = 0;
   else box.removeAttribute('tabindex');
   $('more').hidden = !over;
-  const text = end ? '左に続きがあります。横にスクロールできます' : '右に続きがあります。横にスクロールできます';
+  const text = end ? t.moreLeft : t.moreRight;
   if (over && $('more').textContent !== text) $('more').replaceChildren(icon('right'), text);
 }
 
@@ -588,7 +890,7 @@ function renderLists(plan, issues) {
   const toggle = $('toggleDone');
   toggle.hidden = !done;
   toggle.setAttribute('aria-expanded', showDone);
-  const label = `完了 ${done}件を${showDone ? '畳む' : '表示する'}`;
+  const label = t.toggleDone(done, showDone);
   if (toggle.textContent !== label) toggle.replaceChildren(icon(showDone ? 'opened' : 'closed'), label);
 
   const loose = plan.loose.filter((i) => i.n !== GROUP).map(face);
@@ -607,7 +909,7 @@ function renderLists(plan, issues) {
     b.dataset.n = i.n;
     li.dataset.status = i.status;
     const waiting = i.status === 'waiting'
-      ? el('span', 'extra muted', `待っている相手: ${i.waitingOn.map((n) => `#${n}`).join('、') || '一覧にないIssue'}`) : null;
+      ? el('span', 'extra muted', t.waitingOn(refs(i.waitingOn) || t.unlisted)) : null;
     fill(b, el('span', 'card', ...cardContent(i, waiting)));
   });
 }
@@ -619,6 +921,9 @@ const issueLink = (i) => {
   return b;
 };
 
+// Without readable records, "none yet" would be wrong, so say they are unavailable.
+const noRecords = () => (state.records ? t.unavailable : t.noRecords);
+
 function renderSide() {
   const byId = new Map(state.issues.map((i) => [i.n, i]));
   keyed($('agents'), state.agents, (a) => a.id, () => el('li', '', cardButton('link')), (li, a) => {
@@ -626,12 +931,14 @@ function renderSide() {
     b.dataset.n = a.issue;
     li.classList.toggle('stalled', a.stalled);
     fill(b,
-      el('span', 'row-head', a.stalled ? mark('alert', `#${a.issue} 止まっているかもしれません`, 's-owner') : mark('working', `#${a.issue}`, 's-working'), time(a.lastAt)),
+      el('span', 'row-head', a.stalled ? mark('alert', t.stuck(a.issue), 's-owner') : mark('working', `#${a.issue}`, 's-working'), time(a.lastAt)),
       el('span', 'name', byId.get(a.issue)?.title ?? ''),
-      a.stalled ? el('span', 'who', '10分以上、記録が増えていません。長いコマンドの実行中かもしれません。') : null,
-      el('span', 'muted who', [a.model ?? 'モデル不明', a.activity].filter(Boolean).join(' / ')));
+      a.stalled ? el('span', 'who', t.stuckNote) : null,
+      el('span', 'muted who', [a.model ?? t.unknownModel, a.activity].filter(Boolean).join(' / ')));
   });
-  $('noAgents').hidden = state.agents.length > 0;
+  $('records').hidden = !state.records;
+  $('records').textContent = state.records ? t.records[state.records] : '';
+  $('noAgents').hidden = state.agents.length > 0 || !!state.records;
 
   const owner = state.issues.filter((i) => i.status === 'owner').map((i) => ({ n: i.n, title: i.title }));
   keyed($('owner'), owner, (i) => i.n, () => el('li', '', cardButton('link')), (li, i) => {
@@ -641,24 +948,28 @@ function renderSide() {
   $('noOwner').hidden = owner.length > 0;
 
   $('next').hidden = !state.next.length;
-  keyed($('nextList'), state.next, (line) => line, () => el('li'), (li, line) => { li.textContent = line; });
+  keyed($('nextList'), state.next, (line) => JSON.stringify(line), () => el('li'), (li, { kind, ids = [], then }) => {
+    li.textContent = t.next[kind](ids.length ? t.refs(ids) : '', ids, then?.length ? t.refs(then) : '');
+  });
 
-  const totals = JSON.stringify(state.totals);
+  const totals = JSON.stringify([state.totals, state.records]);
   if ($('totals').sig !== totals) {
     $('totals').sig = totals;
     $('totals').replaceChildren(...(state.totals ? [
-      el('p', 'note', `所要時間の合計 ${duration(state.totals.activeMs)}`),
+      el('p', 'total', t.totalCost(costText(state.totals.cost, state.totals.unpriced))),
+      costNote(),
+      el('p', 'note', t.totalTime(duration(state.totals.activeMs))),
       tokens(state.totals.models),
-      el('p', 'note muted', 'このリポジトリのIssueに結び付いた担当の記録だけです(PM本体の分は含みません)。時間は10分以上記録がない間を除き、並行した分の重なりは1回だけ数えます。'),
-    ] : [el('p', 'muted', '記録なし')]));
+      el('p', 'note muted', t.totalsNote),
+    ] : [el('p', 'muted', noRecords())]));
   }
 
   const first = seenActivity === null;
   seenActivity ??= new Set();
   keyed($('activity'), state.activity, (a) => `${a.kind}-${a.n}`, () => el('li'), (li, a) => {
-    const [label, name, cls] = KIND[a.kind];
+    const [name, cls] = KIND[a.kind];
     li.replaceChildren(
-      el('span', 'row-head', mark(name, `${label} #${a.n}`, cls), time(Date.parse(a.at))),
+      el('span', 'row-head', mark(name, `${t.kind[a.kind]} #${a.n}`, cls), time(Date.parse(a.at))),
       external(a.url, a.title));
     const k = `${a.kind}-${a.n}`;
     if (!first && !seenActivity.has(k)) li.classList.add('enter');
@@ -673,32 +984,33 @@ function renderDetail() {
   if (!i) return;
   const byId = new Map(state.issues.map((x) => [x.n, x]));
   const rows = [];
-  // sig が変わった行だけ作り直す(フォーカスとスクロール位置を保つ)
+  // Rebuild only rows whose sig changed, to keep focus and scroll position.
   const row = (label, sig, build, key = label) => rows.push({ key, label, sig, build });
   const links = (list) => list.map((n) => (byId.has(n) ? issueLink(byId.get(n)) : `#${n} `));
   const named = (list) => list.map((n) => [n, byId.get(n)?.title]);
-  row('受け入れ条件', i.checks, () => [i.checks.total ? `条件 ${i.checks.done}/${i.checks.total}(チェックが入った数/全体)` : '記載なし']);
+  row(t.checksRow, i.checks, () => [i.checks.total ? t.checksDetail(i.checks.done, i.checks.total) : t.none]);
   if (i.waitingOn.length || i.unlisted) {
-    row('待っている相手', [named(i.waitingOn), i.unlisted], () => [...links(i.waitingOn), i.unlisted ? `ほか${i.unlisted}件` : null]);
+    row(t.waitingRow, [named(i.waitingOn), i.unlisted], () => [...links(i.waitingOn), i.unlisted ? t.moreIssues(i.unlisted) : null]);
   }
   const settled = i.blockedBy.filter((n) => byId.get(n)?.status === 'done');
-  if (settled.length) row('完了した前提', named(settled), () => links(settled));
+  if (settled.length) row(t.settledRow, named(settled), () => links(settled));
   const next = state.issues.filter((x) => x.blockedBy.includes(i.n) && x.status !== 'done' && x.status !== 'dropped').map((x) => x.n);
-  if (next.length) row('このIssueを待っているもの', named(next), () => links(next));
-  if (i.pr) row('PR', i.pr, () => [external(i.pr.url, `#${i.pr.n} ${i.pr.title}`), el('br'), ciMark(i.pr.ci), i.pr.draft ? ' 下書き' : null]);
-  i.agents.forEach((a, k) => row(a.stalled ? '担当(止まっているかもしれません)' : a.active ? '担当(動いている)' : '担当', a,
-    () => [`${a.model ?? 'モデル不明'}、最後の動き `, time(a.lastAt), a.activity ? el('br') : null, a.activity], `agent${k}`));
-  row('所要時間', i.usage && duration(i.usage.activeMs), () => (i.usage
-    ? [duration(i.usage.activeMs), el('p', 'note muted', '担当の最初の記録から最後まで。10分以上記録がない間は除き、並行した分の重なりは1回だけ数えます。')]
-    : ['記録なし']));
-  row('トークン数', i.usage?.models, () => [i.usage?.models.length ? tokens(i.usage.models) : '記録なし']);
+  if (next.length) row(t.blocksRow, named(next), () => links(next));
+  if (i.pr) row('PR', i.pr, () => [external(i.pr.url, `#${i.pr.n} ${i.pr.title}`), el('br'), ciMark(i.pr.ci), i.pr.draft ? ` ${t.draft}` : null]);
+  i.agents.forEach((a, k) => row(t.agentRow[a.stalled ? 'stalled' : a.active ? 'active' : 'idle'], a,
+    () => [t.lastActivity(a.model ?? t.unknownModel), time(a.lastAt), a.activity ? el('br') : null, a.activity], `agent${k}`));
+  row(t.timeRow, [i.usage && duration(i.usage.activeMs), state.records], () => (i.usage
+    ? [duration(i.usage.activeMs), el('p', 'note muted', t.timeNote)]
+    : [noRecords()]));
+  if (i.usage?.models.length) row(t.costRow, [i.usage.cost, i.usage.unpriced], () => [costText(i.usage.cost, i.usage.unpriced), costNote()]);
+  row(t.tokensRow, [i.usage?.models, state.records], () => [i.usage?.models.length ? tokens(i.usage.models) : noRecords()]);
   if (i.worktree) {
-    row('作業ツリー', i.worktree, () => [i.worktree.branch, el('br'), el('span', 'muted', i.worktree.path), el('br'),
-      `最後のコミット: ${i.worktree.subject}(`, time(Date.parse(i.worktree.at)), ')', el('br'),
-      `未コミットの変更: ${i.worktree.dirty}ファイル`]);
+    row(t.worktreeRow, i.worktree, () => [i.worktree.branch, el('br'), el('span', 'muted', i.worktree.path), el('br'),
+      `${t.lastCommit}${i.worktree.subject} (`, time(Date.parse(i.worktree.at)), ')', el('br'),
+      t.dirty(i.worktree.dirty)]);
   }
-  if (i.labels.length) row('ラベル', i.labels, () => [i.labels.join('、')]);
-  row('GitHub', i.url, () => [external(i.url, `Issue #${i.n} を開く`)]);
+  if (i.labels.length) row(t.labelsRow, i.labels, () => [t.join(i.labels)]);
+  row('GitHub', i.url, () => [external(i.url, t.openIssue(i.n))]);
 
   const head = `${i.status} ${i.n}`;
   if ($('detailStatus').sig !== head) {
@@ -717,7 +1029,7 @@ async function loadHistory(i) {
   if (historyFor === want) return;
   if (!historyFor.startsWith(`${i.n} `)) {
     keyed($('history'), [], String);
-    $('historyNote').textContent = i.agents.length ? '読み込んでいます。' : '記録なし';
+    $('historyNote').textContent = i.agents.length ? t.historyLoading : noRecords();
   }
   historyFor = want;
   try {
@@ -729,13 +1041,13 @@ async function loadHistory(i) {
   } catch {
     if (historyFor === want) {
       historyFor = `${i.n} `;
-      $('historyNote').textContent = '履歴を取得できませんでした。';
+      $('historyNote').textContent = t.historyFailed;
     }
   }
 }
 function showHistory(total, entries) {
-  $('historyNote').textContent = !total ? '記録なし'
-    : total > entries.length ? `古い順。直近の${entries.length}件だけを表示しています(全${total}件)。` : `古い順、${total}件。`;
+  $('historyNote').textContent = !total ? noRecords()
+    : total > entries.length ? t.historyLatest(entries.length, total) : t.historyAll(total);
   const seen = new Map();
   const items = [...entries].reverse().map((e) => {
     const k = `${e.at} ${e.text}`;
@@ -743,7 +1055,7 @@ function showHistory(total, entries) {
     return { ...e, key: `${k} ${seen.get(k)}` };
   });
   keyed($('history'), items, (e) => e.key, () => el('li'), (li, e) => {
-    const day = new Date(e.at).toDateString() === new Date().toDateString() ? '' : `${new Date(e.at).getMonth() + 1}/${new Date(e.at).getDate()} `;
+    const day = new Date(e.at).toDateString() === new Date().toDateString() ? '' : `${monthDay.format(e.at)} `;
     li.replaceChildren(el('span', 'num muted', day + clock(e.at)), el('span', '', e.text));
     li.title = e.model ?? '';
   });
@@ -775,18 +1087,10 @@ function closeDetail() {
   if (opener?.isConnected) opener.focus({ preventScroll: true });
 }
 
-// ---------- 通知 ----------
+// ---------- Notifications ----------
 
 let seenAlerts = null;
-const stored = (value) => {
-  try {
-    if (value !== undefined) localStorage.setItem('issue-pm-notify', value);
-    return localStorage.getItem('issue-pm-notify');
-  } catch {
-    return null;
-  }
-};
-let wantNotify = stored() === 'on';
+let wantNotify = preference(STORAGE.notify) === 'on';
 const notifying = () => wantNotify && 'Notification' in window && Notification.permission === 'granted';
 function renderNotify() {
   const button = $('notify');
@@ -794,16 +1098,16 @@ function renderNotify() {
   if (button.hidden) return;
   const denied = Notification.permission === 'denied';
   button.disabled = denied;
-  button.title = denied ? 'ブラウザの設定で、このページの通知を許可すると使えます' : '';
-  button.replaceChildren(icon('bell'), denied ? '通知は拒否されています' : notifying() ? '通知はオン(押すと止める)' : '通知を受け取る');
+  button.title = denied ? t.notifyBlocked : '';
+  button.replaceChildren(icon('bell'), denied ? t.notifyDenied : notifying() ? t.notifyOn : t.notifyOff);
 }
 async function switchNotify() {
   if (notifying()) wantNotify = false;
   else wantNotify = (await Notification.requestPermission()) === 'granted';
-  stored(wantNotify ? 'on' : 'off');
+  preference(STORAGE.notify, wantNotify ? 'on' : 'off');
   renderNotify();
 }
-// ページを開いた時点のものは知らせず、後から増えたものだけを1回知らせる
+// Alerts present when the page opened are not announced; each later one is announced once.
 function notifyNew() {
   if (!state.ready) return;
   const keys = new Set(state.alerts.map((a) => a.key));
@@ -815,22 +1119,22 @@ function notifyNew() {
     if (seenAlerts.has(a.key)) continue;
     seenAlerts.add(a.key);
     if (!notifying()) continue;
-    const title = { owner: 'あなたの判断待ち', ci: 'CI失敗', stall: '担当が止まっているかもしれません' }[a.kind];
+    const body = a.kind === 'owner' ? `#${a.n} ${a.title}` : a.kind === 'ci' ? t.alertCi(a.n, a.pr) : t.alertStall(a.n);
     try {
-      new Notification(`${title}(${state.repo})`, { body: a.text, tag: `${state.repo} ${a.key}` });
+      new Notification(`${t.alert[a.kind]} (${state.repo})`, { body, tag: `${state.repo} ${a.key}` });
     } catch {
-      // この方法で通知を出せないブラウザ
+      // A browser that cannot show notifications this way.
     }
   }
-  // 解消したものは忘れる(CIは同じコミットの失敗を二度知らせないので残す)
+  // Forget resolved alerts, but keep CI ones: one commit's failure is not announced twice.
   for (const k of seenAlerts) if (!k.startsWith('ci:') && !keys.has(k)) seenAlerts.delete(k);
 }
 function pageTitle() {
   const { done, total } = state.progress;
-  const alerts = [['owner', '判断待ち'], ['ci', 'CI失敗'], ['stall', '動きなし']]
-    .map(([kind, label]) => [label, state.alerts.filter((a) => a.kind === kind).length])
-    .filter(([, n]) => n).map(([label, n]) => `${label}${n}`).join(' ');
-  return `${alerts ? `(${alerts}) ` : ''}${done}/${total} ${state.repo} - issue-pm`;
+  const alerts = ['owner', 'ci', 'stall']
+    .map((kind) => [kind, state.alerts.filter((a) => a.kind === kind).length])
+    .filter(([, n]) => n).map(([kind, n]) => t.titleCount[kind](n)).join(LANG === 'en' ? ', ' : ' ');
+  return `${alerts ? `(${alerts}) ` : ''}${done}/${total} ${state.repo} - ${PRODUCT}`;
 }
 
 function renderRepos() {
@@ -855,28 +1159,27 @@ function render() {
   } else $('roadmap').textContent = '';
   const { done, total } = state.progress;
   const percent = total ? Math.round((done / total) * 100) : 0;
-  $('progressText').textContent = `${done} / ${total} 完了(${percent}%)`;
+  $('progressText').textContent = t.progressText(done, total, percent);
   $('fill').style.width = `${percent}%`;
   $('track').setAttribute('aria-valuemax', total);
   $('track').setAttribute('aria-valuenow', done);
   document.title = pageTitle();
   renderRepos();
 
-  const counts = Object.keys(STATUS).filter((s) => s !== 'dropped' && s !== 'done')
+  const counts = STATUSES.filter((s) => s !== 'dropped' && s !== 'done')
     .map((s) => ({ s, n: state.issues.filter((i) => i.status === s).length })).filter((c) => c.n);
   keyed($('counts'), counts, (c) => c.s, () => el('li'), (li, c) => li.replaceChildren(statusMark(c.s), el('span', 'num', String(c.n))));
 
   const errors = [];
-  if (state.githubError) {
-    errors.push(`GitHubの取得に失敗しました。${githubAt ? `表示は ${clock(githubAt)} 時点の情報です。` : 'まだ一度も取得できていません。'}(${state.githubError})`);
-  }
-  if (state.localError) errors.push(`手元の情報の取得に失敗しました。(${state.localError})`);
+  const reason = ({ kind, detail }) => (t.errors[kind] ?? t.errors.other)(detail);
+  if (state.githubError) errors.push(t.githubFailed(githubAt ? clock(githubAt) : null, reason(state.githubError)));
+  if (state.localError) errors.push(t.localFailed(reason(state.localError)));
   showError(errors.join(' '));
 
   const issues = state.issues.filter((i) => i.status !== 'dropped');
   const plan = layout(issues, showDone);
   $('empty').hidden = issues.length > 0;
-  $('empty').textContent = state.loaded ? 'Issueはありません。' : state.githubError ? 'GitHubから情報を取れませんでした。' : 'GitHubから読み込んでいます。';
+  $('empty').textContent = state.loaded ? t.noIssues : state.githubError ? t.noData : t.loading;
   renderGraph(plan);
   renderLists(plan, issues);
   renderSide();
@@ -906,12 +1209,31 @@ function connection(name, text) {
   $('conn').dataset.state = name;
   $('conn').replaceChildren(mark(name, text, name === 'online' ? 's-ready' : 's-fail'));
 }
+// Fixed text in the markup.
+function localize() {
+  document.documentElement.lang = LANG;
+  document.title = t.pageName;
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t[node.dataset.i18n];
+  for (const node of document.querySelectorAll('[data-i18n-label]')) node.setAttribute('aria-label', t[node.dataset.i18nLabel]);
+  $('lang').replaceChildren(...Object.entries(MESSAGES).map(([code, m]) => {
+    const option = el('option', '', m.name);
+    option.value = code;
+    option.lang = code;
+    return option;
+  }));
+  $('lang').value = LANG;
+}
 function tickTimes() {
   for (const node of document.querySelectorAll('[data-at]')) node.textContent = ago(Number(node.dataset.at));
   $('updated').textContent = updatedAt ? clock(updatedAt) : '-';
   $('checked').textContent = githubAt ? ago(githubAt) : '-';
 }
 
+localize();
+$('lang').addEventListener('change', (e) => {
+  preference(STORAGE.lang, e.target.value);
+  location.reload();
+});
 $('close').prepend(icon('close'));
 $('close').addEventListener('click', closeDetail);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
@@ -922,7 +1244,7 @@ $('notify').addEventListener('click', switchNotify);
 $('repoSelect').addEventListener('change', (e) => { location.search = `?repo=${Number(e.target.value)}`; });
 renderNotify();
 
-// 狭い画面では、判断待ちと担当をIssue一覧より上に置く(読み上げやキーボードの順も同じにする)
+// On narrow screens, put "needs you" and agents above the issue list (same order for keyboard and screen readers).
 const narrow = matchMedia('(max-width: 760px)');
 function placeNow() {
   const focused = document.activeElement;
@@ -933,11 +1255,11 @@ function placeNow() {
 narrow.addEventListener('change', placeNow);
 placeNow();
 setInterval(tickTimes, 1000);
-connection('offline', '接続しています');
+connection('offline', t.connecting);
 
 const events = new EventSource(`/events?repo=${REPO}`);
-events.addEventListener('open', () => connection('online', '接続中'));
-events.addEventListener('error', () => connection('offline', '切断(再接続中)'));
+events.addEventListener('open', () => connection('online', t.online));
+events.addEventListener('error', () => connection('offline', t.offline));
 events.addEventListener('state', (e) => {
   state = JSON.parse(e.data);
   githubAt = state.githubAt;
