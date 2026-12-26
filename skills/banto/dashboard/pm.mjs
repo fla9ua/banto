@@ -2,20 +2,20 @@
 // <conversation>.jsonl beside <conversation>/subagents/. Only numbers and ids are kept in memory.
 import { open, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { addUsage, agentKey, mergeSpans } from './usage.mjs';
+import { addUsage, agentKey, contextOf, mergeSpans } from './usage.mjs';
 
 const CHUNK_BYTES = 1024 * 1024;
 const LINE_LIMIT = 32 * 1024 * 1024;
 const IDLE_MS = 10 * 60_000; // as for agents: longer gaps do not count as time spent
 // Only lines holding one of these are parsed: responses, launch results, and reports of agents.
-const MARKS = ['"usage"', '"agentId"', 'task-notification'].map((m) => Buffer.from(m));
+const MARKS = ['"usage"', '"agentId"', 'task-notification', '"compact_boundary"'].map((m) => Buffer.from(m));
 // An agent is an Issue's agent when its brief names an issue branch. This must not depend on the
 // repository: every dashboard has to cut a conversation at the same places.
 const ISSUE_AGENT = /(?<![\w-])issue-\d+/;
 
 export const newConversation = () => ({
   launches: new Map(), agents: new Map(), first: null, firstAt: 0, current: null,
-  usage: new Map(), of: new Map(), open: null, lastAt: null,
+  usage: new Map(), of: new Map(), open: null, lastAt: null, context: null,
 });
 
 // Each response belongs to the agent the conversation turned to last: launched, told something,
@@ -28,6 +28,7 @@ export function addMainRow(conv, row) {
   const reported = typeof report === 'string' && /<task-id>([\w-]+)<\/task-id>/.exec(report)?.[1];
   if (reported) conv.current = conv.agents.get(reported) ?? conv.current;
 
+  if (row.subtype === 'compact_boundary') conv.context = null;
   const m = row.message;
   if (!m) return conv;
   const blocks = Array.isArray(m.content) ? m.content : [];
@@ -59,6 +60,8 @@ export function addMainRow(conv, row) {
   if (!m.usage || typeof m.id !== 'string' || typeof m.model !== 'string' || m.model.startsWith('<') || !Number.isFinite(at)) return conv;
   const seen = conv.of.get(m.id);
   addUsage(conv.usage, m, m.model.split('\n')[0].slice(0, 40));
+  const tokens = contextOf(conv.usage.get(m.id));
+  if (tokens) conv.context = { tokens, at };
   if (!seen) {
     const from = conv.lastAt !== null && at - conv.lastAt <= IDLE_MS && at >= conv.lastAt ? conv.lastAt : at;
     conv.of.set(m.id, { launch: conv.current, from, at });
@@ -94,7 +97,7 @@ export function mainUsageOf(conversations, { mine, counted = new Set(), now = Da
         usage.set(response, { ...row });
         spans.push([from, at]);
       }
-      return usage.size ? [{ id, usage, spans: mergeSpans(spans) }] : [];
+      return usage.size ? [{ id, usage, spans: mergeSpans(spans), context: conv.context }] : [];
     });
 }
 

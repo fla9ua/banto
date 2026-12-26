@@ -43,6 +43,15 @@ test('a repository comes before all repositories, which come before the starting
   assert.throws(() => change(data, { key: 'deploy_without_asking', value: true }), { kind: 'invalid' });
 });
 
+test('using less starts off, and says what changes for each repository', () => {
+  const data = { v: 1 };
+  assert.deepEqual(effective(data, 'low_usage', 'R_one'), { value: false, from: 'start' });
+  change(data, { key: 'low_usage', value: true, repo: REPO });
+  assert.deepEqual([effective(data, 'low_usage', 'R_one').value, effective(data, 'low_usage', 'R_two').value], [true, false]);
+  const { claude } = SETTINGS.find((s) => s.key === 'low_usage');
+  assert.match(claude.on, /at most 2 subagents.*never opus.*Never skip tests or CI/);
+});
+
 test('loosening a safety setting waits for the user, tightening does not', () => {
   const key = 'confirm_first_merge';
   const data = { v: 1 };

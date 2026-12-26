@@ -1,5 +1,5 @@
 // Times, amounts, costs and one agent at work.
-import { el } from './base.js';
+import { el, icon } from './base.js';
 import { LOCALE, LANG, t } from './language.js';
 import { noRecords } from './lists.js';
 import { state } from './main.js';
@@ -92,6 +92,8 @@ export function workParts(a, head, title) {
     title ? el('span', 'name', title) : null,
     a.activity ? el('span', 'doing', a.activity) : null,
     el('span', 'muted who', a.model ?? t.unknownModel),
+    a.context ? el('span', 'muted who num', t.context(compact.format(a.context.tokens))) : null,
+    a.context?.large ? el('span', 'who s-owner', icon('alert'), t.contextLarge) : null,
     a.stalled ? el('span', 'who s-owner', t.stuckNote) : null,
   ].filter(Boolean);
 }

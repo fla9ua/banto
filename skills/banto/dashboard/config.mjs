@@ -33,4 +33,11 @@ export const LAST_SAVE_MS = 5000; // how long stopping may spend reading records
 export const COUNTS_MS = 60_000; // how long GitHub's counts for the summary are used again
 export const ISSUE_LIMIT = 200;
 export const CLOSED_LIMIT = 1000; // closed issues asked for, to count days, when the list has too few
+// A conversation this large is pointed out, because every response reads all of it again. Measured (issue #35):
+// agents start near 40k tokens and many grow to 150k-360k, and reading and writing the cache was about 74% of
+// the cost. 150k is where that growth starts, well under the 250k the main conversation averaged.
+export const CONTEXT_LARGE = 150_000;
+// The main conversation's size is shown only this long after its last response: one left behind for a new
+// conversation must not go on asking to be shortened.
+export const CONTEXT_SHOWN_MS = 3600_000;
 export const MAIN_WAIT_MS = 200; // the screen does not wait longer than this for main conversations

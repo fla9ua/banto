@@ -76,6 +76,19 @@ export const SETTINGS = [
     },
   },
   {
+    key: 'low_usage', group: 'work', from: 'issue', start: false,
+    claude: {
+      on: 'Use less: run at most 2 subagents at a time; use sonnet for every one of them and never opus or a costlier model, also for hard issues and after failed rounds; keep your review to the essentials (the acceptance criteria, the key parts of the diff, screenshots only where the look changed). Never skip tests or CI.',
+      off: 'Choose how many subagents, which models and how much to check as the procedure says.',
+    },
+    words: {
+      en: { name: 'Use less', about: 'At most 2 agents at a time, no Opus, and only the key checks. Tests and CI still run.' },
+      // ja:start
+      ja: { name: '使用量を控えめにする', about: '担当は同時に2人まで、Opusは使いません。確認は要点に絞ります。テストとCIは省きません。' },
+      // ja:end
+    },
+  },
+  {
     key: 'comment_decisions', group: 'talk', from: 'issue', start: true,
     claude: {
       on: 'Ask for decisions in issue comments and wait for the answers with comments.mjs watch.',
