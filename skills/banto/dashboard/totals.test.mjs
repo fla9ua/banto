@@ -120,7 +120,7 @@ test('what a setting turns off is left out of the totals: the PM, and saved numb
     return '4000';
   };
   const spans = [[at('2026-12-01T10:00:00Z'), at('2026-12-01T10:10:00Z')]];
-  const agents = [{ ...agent(1, spans, 1), id: 'agent-a', lastAt: spans[0][1] }, { ...agent(1, spans, 4), id: 'saved-b', saved: true, lastAt: spans[0][1] }];
+  const agents = [{ ...agent(1, spans, 1), id: 'agent-a', lastAt: spans[0][1] }, { ...agent(1, [[spans[0][0] + 1, spans[0][1]]], 4), id: 'saved-b', saved: true, lastAt: spans[0][1] }];
   const on = { save: true, main: true };
   const store = { combine: () => agents, combineMain: (_, main) => main, failed: () => false };
   const collector = createCollector({
