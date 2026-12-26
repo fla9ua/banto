@@ -1,5 +1,4 @@
 // Comments sent from the page.
-// ---------- Comments sent from here ----------
 import { REPO, el, icon, external } from './base.js';
 import { t } from './language.js';
 import { state, render } from './main.js';

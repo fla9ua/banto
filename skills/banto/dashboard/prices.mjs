@@ -1,5 +1,4 @@
 // Token prices and the cost of agents.
-// ---------- Prices ----------
 import { totalSpan } from './judge.mjs';
 
 // USD per million tokens: input, 5-minute cache write, 1-hour cache write, cache read, output.

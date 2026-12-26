@@ -1,5 +1,4 @@
 // Browser notifications.
-// ---------- Notifications ----------
 import { $, icon } from './base.js';
 import { preference, t } from './language.js';
 import { state } from './main.js';

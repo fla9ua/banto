@@ -1,5 +1,4 @@
 // Collection: GitHub, git and the records.
-// ---------- Collection ----------
 import { fetchComments, parseComment, createReviewReader, needsOlderMark, markBefore, startOf, postComment } from '../comments.mjs';
 import { runGh, SIGNED_OUT } from '../gh.mjs';
 import { failureOf } from './answer.mjs';

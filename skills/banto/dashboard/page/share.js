@@ -1,5 +1,4 @@
 // The share dialog and picture.
-// ---------- Sharing ----------
 import { $, icon, el } from './base.js';
 import { usd } from './format.js';
 import { t } from './language.js';

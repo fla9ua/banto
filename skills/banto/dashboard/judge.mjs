@@ -1,5 +1,4 @@
 // Judgements (pure functions): issues, acceptance criteria, status, worktrees, briefs.
-// ---------- Judgements (pure functions) ----------
 import { REQUEST_HEADING, questionParts, nameAndResult } from '../comments.mjs';
 import { ISSUE_BRANCH, CRITERION_CHARS, CRITERIA_SHOWN, TODO_SHOWN, BACKGROUND_LINES, BACKGROUND_CHARS, CHOICE_CHARS } from './config.mjs';
 

@@ -1,5 +1,4 @@
 // The key for writing, and the settings dialog.
-// ---------- Settings ----------
 import { REPO, $, el, icon, swap } from './base.js';
 import { t, LANG } from './language.js';
 import { state, render } from './main.js';

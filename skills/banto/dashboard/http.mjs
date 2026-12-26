@@ -1,5 +1,4 @@
 // Serving: the page, its files, and the requests.
-// ---------- Serving ----------
 import { openSettings, change, viewOf } from '../settings.mjs';
 import { loadKey, createAccess, ticketFor } from './access.mjs';
 import { createOnce, parseAnswer } from './answer.mjs';
@@ -38,8 +37,8 @@ function poller(task, delay, wanted) {
   };
 }
 
-export // Scripts and styles come only from the files below, so nothing written into the page can run.
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// Scripts and styles come only from the files below, so nothing written into the page can run.
+export const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript' };
 
 // The page's files by the address they are served at. A request only looks an address up here.

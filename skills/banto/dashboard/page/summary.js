@@ -1,5 +1,4 @@
 // The summary dialog.
-// ---------- Summary ----------
 import { el, svg, $, REPO, icon } from './base.js';
 import { select } from './detail.js';
 import { usd, compact, bars, tokens, costText, duration, split, costNote } from './format.js';

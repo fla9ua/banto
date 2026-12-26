@@ -1,5 +1,4 @@
-// Reading agent records.
-// ---------- Agent records (an unofficial format: skip what cannot be read, and say when none can) ----------
+// Reading agent records (an unofficial format: skip what cannot be read, and say when none can).
 import { IDLE_MS, RECORD_CHARS, HISTORY_PER_AGENT, CHUNK_BYTES, LINE_LIMIT, HEAD_BYTES } from './config.mjs';
 import { clip, issueOfBranch, pathAt, slashes, matchIssue } from './judge.mjs';
 import { addUsage } from './usage.mjs';
