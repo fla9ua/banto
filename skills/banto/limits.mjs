@@ -80,7 +80,8 @@ export function commandOf(args) {
 // The shell Claude Code itself uses: sh, and on Windows Git Bash when it runs us, PowerShell otherwise.
 export function shellOf(command, platform = process.platform, env = process.env) {
   if (platform !== 'win32') return ['/bin/sh', ['-c', command]];
-  if (!env.MSYSTEM && !env.SHLVL) return ['powershell', ['-NoProfile', '-NonInteractive', '-Command', command]];
+  // PowerShell's -Command turns any failure into 1, so the command's own code is passed on by hand.
+  if (!env.MSYSTEM && !env.SHLVL) return ['powershell', ['-NoProfile', '-NonInteractive', '-Command', `${command}\nexit $LASTEXITCODE`]];
   const bash = [env.CLAUDE_CODE_GIT_BASH_PATH, env.SHELL].find((p) => p && /bash(\.exe)?$/i.test(p) && existsSync(p));
   return [bash ?? 'bash', ['-c', command]];
 }
