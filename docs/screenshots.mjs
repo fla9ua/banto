@@ -255,7 +255,7 @@ async function closeUps(page, url, tag, link) {
 async function settingsPicture(page, link, path) {
   await page.goto(link);
   await page.waitForSelector('#scopeRepo:not([disabled])');
-  await page.locator('[data-key="confirm_first_merge"]').selectOption('false');
+  await page.locator('[data-key="confirm_first_merge"]').click();
   await page.waitForSelector('.setting .waiting');
   await page.evaluate(() => { document.getElementById('settingsStatus').textContent = ''; document.activeElement.blur(); });
   await page.locator('#settings').screenshot({ path });

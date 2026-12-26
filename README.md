@@ -97,7 +97,7 @@ The skill tells Claude to create issues, commit, push, open pull requests and **
 
 - production deploys, public releases, and changing a repository's visibility
 - billing, contracts, money transfers, and sending email or posting to outside services
-- anything irreversible, such as deleting data, rewriting history or force pushing
+- anything irreversible, such as deleting data, rewriting history or force pushing (except the branches of a stack, if you turn [stacking](#ways-of-working) on)
 - the first push and merge in each repository, once for both (this one is [a setting](#settings))
 - the first issue, push or merge in a repository that other people also use (the first one, not each one)
 - merging into main when that merge deploys to production
@@ -112,24 +112,39 @@ Press **Settings** on the dashboard to choose what Banto does, for all repositor
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-en-dark.png">
-  <img width="440" alt="The settings screen: six settings with what each does and which value is in effect; one waits for the user's agreement" src="docs/images/settings-en-light.png">
+  <img width="440" alt="The settings screen: a switch for each setting with a short description; one waits for the user's agreement" src="docs/images/settings-en-light.png">
 </picture>
 
 | Setting | Name for `settings.mjs` | Starts as | A change takes effect |
 | --- | --- | --- | --- |
 | Work in parallel with worktrees | `worktrees` | On | from the next issue |
+| Stack pull requests | `stacked_prs` | Off | from the next issue |
+| You review before merging | `human_review` | Off | at the next push or merge |
 | Ask before the first push and merge | `confirm_first_merge` | On | at the next push or merge |
 | Take decisions in issue comments | `comment_decisions` | On | from the next issue |
 | Send answers from the dashboard | `answer_here` | On | right away |
 | Save the numbers | `save_numbers` | On | right away |
 | Count the main conversation | `count_main` | On | right away |
 
-- **Turning off the question before the first push and merge** takes effect only after Claude has asked you once in the Claude Code session. Asking before anything irreversible is not a setting and cannot be turned off.
+- **Turning off your review, or the question before the first push and merge,** takes effect only after Claude has asked you once in the Claude Code session. Asking before anything irreversible is not a setting and cannot be turned off.
 - **Changing settings or sending comments from the page needs that link once per browser and address.** It works once, within an hour. After that the usual URL is enough, also after a restart. Other browsers, and other users of the computer, can only look. If the page says "view only", ask Claude for the link.
 - **Launch options come first**: with `--no-save`, `--save-dir` or `BANTO_NO_SAVE`, saving is fixed and the screen says so. `BANTO_SAVE_DIR` only names the folder.
 - **Turning saving off** stops it at once and hides the saved numbers; the files stay. When you turn it on again, work whose records still exist is saved too, including work done in between.
 - **Turning off the main conversation** leaves its share out of the screen and of what is saved, and its records are not read (unless another repository on the same dashboard counts it). Files saved before stay.
-- They are kept in `~/.banto/settings.json`, which only you can read, next to `key`, the file that lets your browser change them. `BANTO_HOME` moves the whole folder. A damaged file is left as it is: Banto then uses the starting values and tells you. The key does not expire. To shut out every browser that has used a link, delete `key` and restart the dashboard.
+- They are kept in `~/.banto/settings.json`, which only you can read, next to `key`, the file that lets your browser change them. `BANTO_HOME` moves the whole folder. A damaged file is left as it is: Banto then uses the starting values, with your review before merging on, and tells you. The key does not expire. To shut out every browser that has used a link, delete `key` and restart the dashboard.
+
+### Ways of working
+
+| | Good for | Less so |
+| --- | --- | --- |
+| **Worktrees** on | Several independent issues; you keep working in your own folder | Projects that cannot run twice at once on one computer (a fixed port, one database). When off, Claude does one issue at a time in your own folder, which must have no uncommitted changes |
+| **Stacking** on | Issues that depend on each other in a line, with slow reviews or CI | Independent issues (they run in parallel anyway) and issues that change the same lines, where fixing a lower one means more conflicts |
+| **Your review** on | Code that others rely on, or that you want to know well | Small projects where waiting for you is the slow part |
+
+- **Stacking** uses GitHub's [stacked pull requests](https://github.github.com/gh-stack/) through the `gh stack` extension (`gh extension install github/gh-stack`; checked with 0.3.0). Claude checks that it is installed and works in your repository. If not, it says why and goes on as usual; it does not install it without asking. At most 3 pull requests high, merged from the bottom. A fix to a lower one **rewrites the branches above it with a force push**. Without worktrees it does nothing, and the settings screen says so.
+- **In a public repository, stacking can show your email address.** Merging a stack has no option for the author's email. In our test GitHub used the account's own address, also when it rebased the branches above. Turning on "Keep my email addresses private" in [GitHub's email settings](https://github.com/settings/emails) should prevent it, but we have not tested that. Claude asks before it stacks in a public repository.
+- **Your review**: Claude reviews and fixes first, then leaves a short comment on the pull request: what to look at, what it checked, what it did not. The issue moves to "Needs you" on the dashboard. **Merge it if it is good; if not, write what to change** on the dashboard, in a comment, or on the lines of code. Approving is not a signal, because GitHub does not let you approve pull requests opened with your own account. Meanwhile Claude goes on with other issues, with up to 5 waiting for you.
+- With your review off, label an issue `needs-review` to review only that one.
 
 ## Answer on GitHub
 
@@ -163,7 +178,7 @@ Under "Needs you", press a choice to put it in the box, add a word if you like, 
 - Claude writes with your GitHub account, so its comments start with a "Banto: ..." heading and a hidden mark. A comment from your account without the mark counts as yours. Comments by other people are never treated as instructions.
 - Deploys, releases, billing, deleting and anything else irreversible cannot be approved by comment. Claude asks in the session.
 - A comment you delete is checked for before Claude is told of it, but the dashboard may show it until it is restarted.
-- Comments on issues and pull requests are read; review comments on lines of code are not. by default GitHub does not notify you of comments written with your own account, so look at the dashboard.
+- Comments on issues and pull requests are read. Comments on lines of code are read only on pull requests that [wait for your review](#ways-of-working). By default GitHub does not notify you of comments written with your own account, so look at the dashboard.
 
 ## The dashboard
 
@@ -177,7 +192,8 @@ It prints its URL (`http://127.0.0.1:4777/`, or the next free port). `--port N` 
 
 - **Graph**: issues from left to right in dependency order, with status, CI result and checked acceptance criteria. Cards open at full size and the graph scrolls when it does not fit. Zoom with the buttons, a trackpad pinch or Ctrl/Cmd + wheel (`+`, `-`, `0` when the graph has focus), and drag the empty space to move; the zoom is remembered per repository. A line that a longer path already implies is faint until you select one of its cards.
 - **What happens next**: what can start once something finishes, and what waits on you.
-- **Right column**: issues that need you, running agents and their latest step, decisions, recent activity, and usage. You can [answer from here](#answer-from-the-dashboard).
+- **Stacked pull requests** show their place, such as "Stack 2/3, on #12", also while the one below is still open. "Claude’s review" and "Your review" are told apart.
+- **Right column**: issues that need you or your review, running agents and their latest step, decisions, recent activity, and usage. You can [answer from here](#answer-from-the-dashboard).
 
 Extras such as finished prerequisites, the worktree and token counts are folded until you open them.
 

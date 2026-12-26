@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { chmod, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -20,7 +21,8 @@ test('each row of the table is complete, in both languages', () => {
   for (const s of SETTINGS) {
     assert.match(s.key, /^[a-z_]+$/);
     assert.ok(['now', 'issue', 'merge'].includes(s.from) && typeof s.start === 'boolean', s.key);
-    if ('safe' in s) assert.equal(s.start, s.safe, `${s.key} starts on its safe value`);
+    if (s.needs) assert.ok(SETTINGS.some((other) => other.key === s.needs), s.key);
+    if (s.guide) assert.ok(existsSync(new URL(`./references/${s.guide}`, import.meta.url)), s.guide);
     for (const text of [s.claude.on, s.claude.off, ...['en', 'ja'].flatMap((l) => [s.words[l].name, s.words[l].about])]) assert.ok(text, s.key);
   }
   assert.equal(new Set(SETTINGS.map((s) => s.key)).size, SETTINGS.length);
@@ -167,6 +169,32 @@ test('the command shows what is in effect and what waits, and changes it', async
   const lost = { run: async () => { throw new Error('offline'); } };
   assert.match(await say('show', lost), /- confirm_first_merge: on \(repository not known\)/);
   await assert.rejects(say('set worktrees off --here', lost), { kind: 'repo' });
+});
+
+test('a review by the user: on at once, off only after their word, and on when the file cannot be read', async (t) => {
+  const home = await temp(t);
+  const settings = openSettings(home);
+  const run = async () => JSON.stringify({ id: 'R_one', nameWithOwner: 'me/one' });
+  const say = (line, options) => command(line.split(' '), { settings, run, env: {}, ...options });
+  const lost = { run: async () => { throw new Error('offline'); } };
+  assert.match(await say('show', lost), /- human_review: off \(starting value\)\. Merge what passes[^\n]*needs-review/);
+  assert.match(await say('set human_review on --here'), /- human_review: on \(this repository only\)\. Never merge[^\n]*\n  Read before acting on it: [^\n]*human-review\.md/);
+  assert.match(await say('show', lost), /- human_review: on \(repository not known\)/);
+  assert.match(await say('set human_review off --here'), /- human_review: on [\s\S]*WAITING/);
+  assert.match(await say('accept human_review --here'), /- human_review: off \(this repository only\)/);
+  await say('set human_review on --here');
+  assert.match(await say('set comment_decisions off'), /do not run the watch/);
+  await writeFile(join(home, 'settings.json'), 'x');
+  assert.deepEqual([settings.value('human_review'), settings.value('stacked_prs'), settings.value('worktrees')], [true, false, true]);
+});
+
+test('stacking is not used without worktrees, and says so', async (t) => {
+  const settings = openSettings(join(await temp(t), 'home'));
+  const say = (line) => command(line.split(' '), { settings, run: async () => JSON.stringify({ id: 'R_one', nameWithOwner: 'me/one' }), env: {} });
+  assert.match(await say('set stacked_prs on'), /- stacked_prs: on \(all repositories\)\. Do not wait[^\n]*\n  Read before acting on it: [^\n]*stacked-prs\.md/);
+  assert.match(await say('set worktrees off --here'), /- stacked_prs: on \(all repositories\)\. NOT USED while worktrees is off\. Start an issue only when[^\n]*\n- human/);
+  const idle = (repoId) => viewOf(settings.read().data, repoId).find((i) => i.key === 'stacked_prs').idle;
+  assert.deepEqual([idle('R_one'), idle('R_two')], [true, false]);
 });
 
 test('where the folder is', () => {

@@ -12,7 +12,7 @@ import { createServer, get } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import util from 'node:util';
-import { choicesOf, decisionLines, decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment, postComment, startOf } from '../comments.mjs';
+import { choicesOf, createReviewReader, decisionLines, decisionsOf, fetchComments, markBefore, needsOlderMark, parseComment, postComment, reviewsOf, startOf } from '../comments.mjs';
 import { change, homeOf, openSettings, viewOf } from '../settings.mjs';
 import { runGh, SIGNED_OUT } from '../gh.mjs';
 import { createAccess, loadKey, ticketFor } from './access.mjs';
@@ -120,9 +120,9 @@ export function ciState(rollup) {
   return 'success';
 }
 
-export function statusOf({ state, stateReason, needsOwner, hasOpenPr, hasWorktree, agentActive, blocked }) {
+export function statusOf({ state, stateReason, needsOwner, hasOpenPr, handedOver, hasWorktree, agentActive, blocked }) {
   if (state === 'CLOSED') return ['NOT_PLANNED', 'DUPLICATE'].includes(stateReason) ? 'dropped' : 'done';
-  if (hasOpenPr) return 'review';
+  if (hasOpenPr) return handedOver ? 'yours' : 'review';
   if (hasWorktree || agentActive) return 'working';
   if (blocked) return 'waiting';
   return needsOwner ? 'owner' : 'ready';
@@ -313,7 +313,8 @@ export function nextSteps(items) {
   if (!open.length) return [{ kind: 'allDone' }];
   const of = (status) => open.filter((i) => i.status === status);
   const ids = (list) => list.map((i) => i.n);
-  const running = [...of('working'), ...of('review')];
+  const yours = of('yours');
+  const running = [...of('working'), ...of('review'), ...yours];
   const owner = of('owner');
   const waiting = of('waiting').filter((i) => i.waitingOn.length && !i.unlisted);
   const lines = [];
@@ -323,6 +324,9 @@ export function nextSteps(items) {
   const failed = running.filter((i) => i.pr?.ci === 'failure');
   if (failed.length) say('ciFailed', failed);
   if (owner.length) say('owner', owner, waiting.filter((w) => w.waitingOn.every((n) => owner.some((o) => o.n === n))));
+
+  if (yours.length) say('yours', yours);
+  yours.forEach((i) => spoken.add(i.n));
 
   // Issues waiting only on running work, grouped by what they wait on.
   const groups = new Map();
@@ -410,7 +414,28 @@ function shares(issues, agents, main) {
   return { tied, pm: main.map((c) => ({ spans: c.spans, usage: new Map([...c.usage].filter(([id]) => !byAgents.has(id))) })) };
 }
 
-export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, main = [], mainReading = false, now = Date.now() }) {
+// Pull requests on top of one another: for each issue its place from the bottom, the size of the stack, and the issue below.
+// A worktree of an issue whose only prerequisite has an open pull request is taken to be on top of that one.
+export function stacksOf(items, prs) {
+  const base = new Map(prs.map((p) => [p.number, p.baseRefName]));
+  const owner = new Map(prs.flatMap((p) => {
+    const item = items.find((i) => i.pr?.n === p.number);
+    return item ? [[p.headRefName, item]] : [];
+  }));
+  const below = new Map();
+  for (const i of items) {
+    const only = i.status === 'working' && i.worktree && !i.unlisted && i.waitingOn.length === 1 ? i.waitingOn[0] : null;
+    const under = i.pr ? owner.get(base.get(i.pr.n)) : items.find((x) => x.n === only && x.pr);
+    if (under && under !== i) below.set(i.n, under.n);
+  }
+  const place = (n, seen = new Set()) => (below.has(n) && !seen.has(n) ? place(below.get(n), seen.add(n)) + 1 : 1);
+  const above = (n, seen = new Set()) => (seen.has(n) ? 0
+    : Math.max(0, ...[...below].filter(([, b]) => b === n).map(([a]) => above(a, seen.add(n)) + 1)));
+  return new Map(items.filter((i) => below.has(i.n) || [...below.values()].includes(i.n))
+    .map((i) => [i.n, { at: place(i.n), of: place(i.n) + above(i.n), on: below.get(i.n) ?? null }]));
+}
+
+export function buildState({ issues = [], prs = [], worktrees = [], agents = [], comments = [], olderMark = null, readsComments = true, main = [], mainReading = false, now = Date.now() }) {
   const isRoadmap = (i) => i.labels?.some((l) => l.name === 'roadmap');
   const roadmap = issues.find((i) => isRoadmap(i) && i.state === 'OPEN') ?? issues.find(isRoadmap);
   const stateById = new Map(issues.map((i) => [i.number, i.state]));
@@ -423,10 +448,13 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
     return { ...a, active, stalled };
   }).sort((a, b) => b.lastAt - a.lastAt);
 
+  const open = prs.filter((p) => p.state === 'OPEN');
+  const reviews = reviewsOf(comments, { reads: readsComments });
   const items = issues.filter((i) => !isRoadmap(i)).map((i) => {
-    const linked = prs.filter((p) => p.state === 'OPEN' && (issueOfBranch(p.headRefName) === i.number ||
+    const linked = open.filter((p) => (issueOfBranch(p.headRefName) === i.number ||
       p.closingIssuesReferences?.some((r) => r.number === i.number)));
     const pr = linked[0];
+    const review = pr && !pr.isDraft ? reviews.get(pr.number) : null;
     const worktree = worktrees.find((w) => issueOfBranch(w.branch) === i.number) ?? null;
     const mine = agentList.filter((a) => a.issue === i.number);
     const blockers = i.blockedBy?.nodes ?? [];
@@ -448,21 +476,26 @@ export function buildState({ issues = [], prs = [], worktrees = [], agents = [],
         stateReason: i.stateReason,
         needsOwner: labels.includes('needs-owner'),
         hasOpenPr: !!pr,
+        handedOver: !!review?.yours,
         hasWorktree: !!worktree,
         agentActive: mine.some((a) => a.active || a.stalled),
         blocked: waitingOn.length + unlisted > 0,
       }),
       pr: pr ? { n: pr.number, title: pr.title, url: pr.url, draft: !!pr.isDraft, ci: ciState(pr.statusCheckRollup), head: pr.headRefOid ?? '' } : null,
+      review: review?.yours ? { id: review.id, look: clip(plainText(review.look), CRITERION_CHARS) } : null,
       worktree,
       stalled: mine.some((a) => a.stalled),
       agents: mine.map(({ model, lastAt, activity, active, stalled }) => ({ model, lastAt, activity, active, stalled })),
       usage: usageOf(mine),
     };
   });
+  const stacks = stacksOf(items, open);
+  for (const i of items) i.stack = stacks.get(i.n) ?? null;
 
   const shown = agentList.filter((a) => a.active || a.stalled);
   const alerts = [
     ...items.filter((i) => i.status === 'owner').map((i) => ({ key: `owner:${i.n}`, kind: 'owner', n: i.n, title: i.title })),
+    ...items.filter((i) => i.review).map((i) => ({ key: `review:${i.review.id}`, kind: 'owner', n: i.n, title: i.title })),
     ...items.filter((i) => i.pr?.ci === 'failure').map((i) => ({ key: `ci:${i.pr.n}:${i.pr.head}`, kind: 'ci', n: i.n, pr: i.pr.n })),
     ...shown.filter((a) => a.stalled).map((a) => ({ key: `stall:${a.id}`, kind: 'stall', n: a.issue })),
   ];
@@ -730,16 +763,17 @@ const exec = (cmd, args, cwd, options) => (cmd === 'gh' ? runGh(args, { cwd, ...
 const errorOf = (e) => ({ kind: e.kind ?? 'other', detail: e.message });
 
 const ISSUE_FIELDS = 'number,title,state,stateReason,labels,blockedBy,body,closedAt,updatedAt,url';
-const PR_FIELDS = 'number,title,state,headRefName,headRefOid,isDraft,statusCheckRollup,mergedAt,createdAt,closingIssuesReferences,updatedAt,url';
+const PR_FIELDS = 'number,title,state,headRefName,headRefOid,isDraft,statusCheckRollup,mergedAt,createdAt,closingIssuesReferences,updatedAt,url,baseRefName';
 
 // Claude Code keeps its records under CLAUDE_CONFIG_DIR when that is set.
 export const projectsDirOf = (env = process.env) => join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
 
-export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, saves = () => true, countsMain = () => true, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS, postMs = POST_MS }) {
+export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(), readAgents = createAgentReader(projectsDir), readMain = createMainReader(projectsDir), mainWaitMs = MAIN_WAIT_MS, store = null, saves = () => true, countsMain = () => true, readsComments = () => true, owner = process.env.BANTO_OWNER, commentsMs = COMMENTS_MS, postMs = POST_MS }) {
   // Comments stay in memory only.
   const comments = new Map();
   let self = null;
   let commentsFrom = null;
+  let readReviews = null;
   let commentsWindow = null;
   let olderMark; // not looked for yet
   let commentsAt = 0;
@@ -789,6 +823,9 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
       else comments.delete(raw?.id);
       if (raw?.updated_at > commentsFrom) commentsFrom = raw.updated_at;
     }
+    readReviews ??= createReviewReader({ since: commentsWindow });
+    const open = new Map(github.prs.filter((p) => p.state === 'OPEN').map((p) => [p.number, p.updatedAt]));
+    await readReviews(gh, { open, known: comments, who: { owner: owner || self, self } });
     if (olderMark === undefined && needsOlderMark([...comments.values()])) {
       olderMark = await markBefore(gh, { before: commentsWindow, who: { owner: owner || self, self } });
     }
@@ -936,7 +973,7 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
     saving: saving(),
     saveFailed: saving() && store.failed(),
     countingMain: countsMain(github.id),
-    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), comments: [...comments.values()], olderMark }),
+    ...buildState({ issues: github.issues, prs: github.prs, worktrees: local.worktrees, agents: local.agents, main: countsMain(github.id) ? main : [], mainReading: mainReading && countsMain(github.id), comments: [...comments.values()], olderMark, readsComments: readsComments(github.id) }),
   });
 
   // Whose name a comment sent from here would carry, and why one cannot be sent (null: it can).
@@ -1031,6 +1068,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
   const saves = (repoId) => fixed.save_numbers ?? settings.value('save_numbers', repoId);
   // Until the repository is known, one that has it turned off could be this one.
   const countsMain = (repoId) => settings.value('count_main', repoId) && (!!repoId || !settings.anyRepo('count_main', false));
+  const readsComments = (repoId) => settings.value('comment_decisions', repoId);
   const store = saveDir ? createUsageStore(saveDir, { priceOf: costOf, checked: PRICES_CHECKED, allowed: ({ repoId, session }) => saves(repoId) && (!session || countsMain(repoId)) }) : null;
   const readAgents = createAgentReader(options.projectsDir ?? projectsDirOf());
   const readMain = createMainReader(options.projectsDir ?? projectsDirOf());
@@ -1038,7 +1076,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
   const send = (res, event, data) => res.write(`event: ${event}\ndata: ${data}\n\n`);
 
   const targets = repos.map((path, id) => {
-    const collector = createCollector({ ...options, repo: path, readAgents, readMain, store, saves, countsMain });
+    const collector = createCollector({ ...options, repo: path, readAgents, readMain, store, saves, countsMain, readsComments });
     const viewers = new Set();
     let last = null;
     const list = () => targets.map((t) => t.collector.name());
@@ -1048,7 +1086,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       const json = JSON.stringify({
         ...collector.snapshot(), settings: settings.read().stamp,
         // While it is off, nobody reads an answer written on GitHub, so the page does not ask for one.
-        answering: settings.value('comment_decisions', collector.identity()?.id),
+        answering: readsComments(collector.identity()?.id),
         answer: answerOf(collector),
       });
       if (json === last) return;

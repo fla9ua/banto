@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { decisionBody, decisionLines, decisionsOf, formatComment, markBefore, parseComment, pendingOf, report, watch } from './comments.mjs';
+import { decisionBody, decisionLines, decisionsOf, formatComment, markBefore, parseComment, pendingOf, report, reviewBody, reviewsOf, watch } from './comments.mjs';
 
 const START = Date.parse('2026-01-02T00:00:00Z');
 const at = (minutes) => `${new Date(START + minutes * 60_000).toISOString().slice(0, 19)}Z`;
@@ -299,4 +299,93 @@ test('watching: a sign-in that is gone ends the watch, also when reading still w
   };
   assert.equal((await watch({ ...world().options, run: hidden })).reason, 'signin');
   assert.match(report(result), /not signed in[\s\S]*does not mean/);
+});
+
+// ---------- Handing a pull request to the owner ----------
+
+const review = (id, n, minutes) => raw(id, n, 'me', formatComment('review', reviewBody({ look: 'The form.', checked: 'tests', unchecked: 'phones' })), minutes);
+const line = (id, n, login, body, minutes, extra = {}) => ({
+  id, body, created_at: at(minutes), updated_at: at(minutes), user: { login, type: 'User' }, path: 'src/form.js', line: 7,
+  pull_request_url: `https://api.github.com/repos/me/app/pulls/${n}`, html_url: `https://github.com/me/app/pull/${n}#discussion_r${id}`, ...extra,
+});
+// world() for pull requests: which are open, what was merged or closed, and what is written on their lines.
+function reviewing(steps, comments, { pulls, lines = [], texts = [] }) {
+  const w = world(steps, comments);
+  const { run } = w.options;
+  w.options.run = async (args) => {
+    const [, path] = args;
+    if (path.includes('state=open')) return JSON.stringify([Object.entries(pulls).filter(([, p]) => p.state === 'open').map(([n, p]) => ({ number: Number(n), updated_at: p.updated ?? '' }))]);
+    if (/pulls\/comments\?/.test(path)) return JSON.stringify([lines]);
+    if (/pulls\/\d+\/reviews\?/.test(path)) { w.asked.push(path); return JSON.stringify([texts]); }
+    const one = /pulls\/(\d+)$/.exec(path);
+    if (one) return JSON.stringify({ html_url: 'u', closed_at: null, merged_at: null, ...pulls[one[1]] });
+    if (/pulls\/(comments|\d+\/reviews)\/\d+$/.test(path)) return '1';
+    return run(args);
+  };
+  return w;
+}
+
+test('a pull request handed over is the owner\'s turn until they write, and again once handed over again', () => {
+  assert.throws(() => reviewBody({ look: 'x', checked: 'y' }), /--unchecked/);
+  const turn = (list, options) => reviewsOf(parse(list), options).get(41)?.yours;
+  const first = [review(1, 41, 0)];
+  assert.equal(turn([banto(9, 41, 'note', 0)]), undefined);
+  assert.equal(reviewsOf(parse(first)).get(41).look, 'The form.');
+  assert.equal(turn([...first, banto(2, 41, 'note', 1), raw(3, 41, 'friend', 'nice', 2)]), true);
+  const asked = [...first, line(5, 41, 'me', 'Rename it', 3)];
+  assert.equal(turn(asked), false);
+  assert.equal(turn(asked, { reads: false }), true);
+  // Replied to, but not fixed and handed over yet.
+  const replied = [...asked, banto(6, 41, 'decision', 4, ['r5'])];
+  assert.equal(turn(replied), false);
+  assert.equal(turn([...replied, review(7, 41, 5)]), true);
+  // What was written just before the second hand-over is still open.
+  assert.equal(turn([...replied, raw(8, 41, 'me', 'One more', 4.5), review(9, 41, 5)]), false);
+});
+
+test('comments on lines and review texts keep their own ids, and a decision can name them', () => {
+  const list = parse([review(1, 41, 0), line(5, 41, 'me', 'Rename it', 3),
+    { id: 5, body: 'See the lines', user: { login: 'me', type: 'User' }, submitted_at: at(3), state: 'COMMENTED', html_url: 'u', pull_request_url: 'https://api.github.com/repos/me/app/pulls/41' }]);
+  assert.deepEqual(ids(list), [1, 'r5', 'v5']);
+  assert.deepEqual([list[1].file, list[1].line, list[1].author], ['src/form.js', 7, 'owner']);
+  assert.deepEqual(ids(pendingOf(list, at(-1)).owner), ['r5', 'v5']);
+  const reply = parse([banto(9, 41, 'decision', 5, ['r5', 'v5'])]);
+  assert.deepEqual(reply[0].re, ['r5', 'v5']);
+  assert.deepEqual(pendingOf([...list, ...reply], at(-1)).owner, []);
+  assert.match(report({ reason: 'comments', owner: [list[1]], others: [] }), /"file": "src\/form\.js",\n\s+"line": 7/);
+});
+
+test('watching: ends when the owner merges or closes a pull request handed over, once', async () => {
+  const pulls = { 41: { state: 'open' }, 42: { state: 'open' } };
+  const w = reviewing({ 2: () => { pulls[41] = { state: 'closed', merged_at: at(1), closed_at: at(1) }; } }, [review(1, 41, -5), review(2, 42, -4)], { pulls });
+  const result = await watch(w.options);
+  assert.deepEqual([result.reason, result.ended, result.prs, w.naps.length], ['reviews', [{ number: 41, state: 'merged', at: at(1), url: 'u' }], [42], 2]);
+  assert.match(report(result), /merged or closed[\s\S]*"state": "merged"/);
+  // Started again as the command prints it, it does not tell of the same one twice.
+  pulls[42] = { state: 'closed', closed_at: at(3) };
+  const next = await watch({ ...w.options, since: result.since, seen: result.seen, prs: result.prs });
+  assert.deepEqual(next.ended.map((e) => [e.number, e.state]), [[42, 'closed']]);
+});
+
+test('watching: merged before the watch began, or while nobody watched', async () => {
+  const pulls = { 41: { state: 'closed', merged_at: at(-1) } };
+  const w = reviewing({}, [review(1, 41, -5)], { pulls });
+  assert.equal((await watch({ ...w.options, prs: [41] })).reason, 'reviews');
+  const once = await watch({ ...w.options, once: true });
+  assert.deepEqual([once.reason, once.ended.length], ['checked', 1]);
+  assert.equal((await watch({ ...w.options, maxMs: 20_000 })).reason, 'timeout');
+});
+
+test('watching: comments on lines are read only where a pull request was handed over', async () => {
+  const pulls = { 41: { state: 'open', updated: '1' }, 50: { state: 'open' } };
+  const lines = [line(5, 50, 'me', 'Elsewhere', 1)];
+  const texts = [];
+  const w = reviewing({
+    2: () => texts.push({ id: 8, state: 'PENDING', body: 'draft', user: { login: 'me' } }),
+    3: () => { lines.push(line(6, 41, 'me', 'Rename it', 2)); },
+  }, [review(1, 41, -5)], { pulls, lines, texts });
+  const result = await watch(w.options);
+  assert.deepEqual([result.reason, ids(result.owner), result.seen], ['comments', ['r6'], [`r6:${Date.parse(at(2)) / 1000}`]]);
+  // The review texts are asked for again only when the pull request has changed.
+  assert.equal(w.asked.filter((p) => p.includes('/reviews')).length, 1);
 });
