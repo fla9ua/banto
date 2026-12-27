@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/logo-dark.png">
+  <img width="96" alt="" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/logo-light.png">
+</picture>
+
 # Banto
 
 English | [日本語](README.ja.md)
