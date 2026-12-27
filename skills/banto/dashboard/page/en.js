@@ -12,6 +12,8 @@ export const en = {
     progress: 'Overall progress',
     progressText: (done, total, percent) => `${done} / ${total} done (${percent}%)`,
     counts: 'Issues by status',
+    needYou: (n) => `Needs you ${n}`,
+    more: 'More',
     checked: 'GitHub checked',
     nextTitle: 'What happens next',
     graphPane: 'Issue dependencies',

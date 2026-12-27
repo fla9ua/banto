@@ -173,7 +173,7 @@ These are instructions to a model, not a technical barrier. What Claude can actu
 
 ## Settings
 
-Press **Settings** on the dashboard to choose what Banto does, for all repositories or only for the one on screen. The first time, Claude gives you a link that opens this screen. The starting values are fine as they are, and Claude does not wait for you to choose. You can also just tell Claude, for example "turn off worktrees for this repository".
+Press **Settings** on the dashboard (on a narrow screen, in the **⋯** menu) to choose what Banto does, for all repositories or only for the one on screen. The first time, Claude gives you a link that opens this screen. The starting values are fine as they are, and Claude does not wait for you to choose. You can also just tell Claude, for example "turn off worktrees for this repository".
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/settings-en-dark.png">
@@ -285,6 +285,7 @@ node banto/skills/banto/dashboard/server.mjs /path/to/your/project
 
 It prints its URL (`http://127.0.0.1:4777/`, or the next free port). `--port N` picks the port, `--open` opens the browser, and several paths can be listed to switch between projects. Ctrl+C stops it.
 
+- **Top row**: the repository, a **Needs you** button while something waits on you (it takes you there), progress, the number of issues in each status, then Summary, Share and Settings. The **⋯** menu has notifications, the language, the star link and when GitHub was last checked. On a narrow screen Share and Settings are in the menu too. A lost connection to the dashboard is said in this row.
 - **Graph**: issues from left to right in dependency order, with status, CI result and checked acceptance criteria. Cards open at full size and the graph scrolls when it does not fit. Zoom with the buttons, a trackpad pinch or Ctrl/Cmd + wheel (`+`, `-`, `0` when the graph has focus), and drag the empty space to move; the zoom is remembered per repository. A line that a longer path already implies is faint until you select one of its cards.
 - **What happens next**: what can start once something finishes, and what waits on you.
 - **Stacked pull requests** show their place, such as "Stack 2/3, on #12", also while the one below is still open. "Claude’s review" and "Your review" are told apart.
@@ -295,7 +296,7 @@ It prints its URL (`http://127.0.0.1:4777/`, or the next free port). `--port N` 
 
 Extras such as finished prerequisites, the worktree and token counts are folded until you open them.
 
-It is in English or Japanese, follows your light or dark setting, and can send browser notifications if you turn them on.
+It is in English or Japanese, follows your light or dark setting, and can send browser notifications if you turn them on in the **⋯** menu.
 
 ## Usage limits
 
@@ -303,7 +304,7 @@ When a usage limit stops work, the top of the dashboard says which limit it is a
 
 ## Sharing
 
-**Share** makes a picture and a short text about your progress. Nothing is sent until you press one of its buttons yourself.
+**Share** (on a narrow screen, in the **⋯** menu) makes a picture and a short text about your progress. Nothing is sent until you press one of its buttons yourself.
 
 By default they hold numbers and the shape of the graph only: no names, titles or cost. The picture also shows Banto's name and address, and the link to Banto added after the text can be turned off. The repository name, the titles of issues in progress and the estimated cost are opt-in each time. Paths, email addresses and branch names are cut out of titles, but that is only a safety net: **check the text and the picture yourself before you post**. **Post on X** opens X with the text filled in; save or copy the picture and paste it into the post yourself.
 
@@ -311,7 +312,7 @@ An example with every choice turned on:
 
 ![A shared picture: 3 of 11 issues done, agents working, time spent, estimated cost and two issue titles](https://raw.githubusercontent.com/fla9ua/banto/readme-images/share-picture-en.png)
 
-If Banto helps you, a star on GitHub or a shared progress picture helps other people find it.
+If Banto helps you, a star on GitHub (the link is in the **⋯** menu) or a shared progress picture helps other people find it.
 
 ## What it reads and sends
 

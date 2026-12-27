@@ -13,6 +13,8 @@ export const ja = {
     progress: '全体の進み具合',
     progressText: (done, total, percent) => `${done} / ${total} 完了(${percent}%)`,
     counts: '状態ごとの件数',
+    needYou: (n) => `あなたの判断待ち ${n}`,
+    more: 'ほかの操作',
     checked: 'GitHub確認',
     nextTitle: '次に起きること',
     graphPane: 'Issueの依存関係',

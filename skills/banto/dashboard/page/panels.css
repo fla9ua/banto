@@ -15,7 +15,7 @@
 #current p { margin: 0; }
 .ask { margin: 2px 0 0; }
 .reply { margin-top: 8px; overflow-wrap: anywhere; }
-.reply textarea { display: block; width: 100%; padding: 6px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; resize: vertical; }
+.reply textarea { display: block; width: 100%; padding: 6px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--control); border-radius: 6px; resize: vertical; }
 .choices { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 6px; }
 .choices .btn { display: block; width: 100%; min-height: 30px; text-align: left; }
 .choices .btn b, .choices .btn span { display: block; }
@@ -81,7 +81,7 @@
 .tiles .note { display: block; margin: 0; }
 .tiles.main .big { font-size: 28px; }
 .chart { display: block; width: 100%; height: 72px; border-bottom: 1px solid var(--edge); }
-.chart .done { fill: var(--done); }
+.chart .done { fill: var(--bar); }
 .chart .agents { fill: var(--working); }
 /* Told apart from the agents' by its outline, not by color alone. */
 .chart .pm { fill: var(--sunken); stroke: var(--working); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
@@ -95,11 +95,12 @@
 .kindbar { display: block; width: 100%; height: 14px; margin-bottom: 6px; }
 .kindbar rect { stroke: var(--surface); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .kindbar .cacheRead, .swatch.cacheRead { fill: var(--working); background: var(--working); }
-.kindbar .cacheWrite, .swatch.cacheWrite { fill: var(--review); background: var(--review); }
-.kindbar .output, .swatch.output { fill: var(--done); background: var(--done); }
-.kindbar .input, .swatch.input { fill: var(--owner); background: var(--owner); }
-.kindbar .search, .swatch.search { fill: var(--edge); background: var(--edge); }
-.swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
+/* Shades of one hue and gray, so that neighbors differ in lightness. */
+.kindbar .cacheWrite, .swatch.cacheWrite { fill: var(--bar); background: var(--bar); }
+.kindbar .output, .swatch.output { fill: var(--muted); background: var(--muted); }
+.kindbar .input, .swatch.input { fill: color-mix(in srgb, var(--bar) 40%, var(--surface)); background: color-mix(in srgb, var(--bar) 40%, var(--surface)); }
+.kindbar .search, .swatch.search { fill: var(--text); background: var(--text); }
+.swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; box-shadow: inset 0 0 0 1px var(--edge); }
 .values { width: 100%; border-collapse: collapse; font-size: 12px; }
 .values th, .values td { padding: 2px 0 2px 8px; text-align: right; font-weight: normal; }
 .values th:first-child { padding-left: 0; text-align: left; }
@@ -112,7 +113,7 @@
 fieldset { border: 0; margin: 10px 0 0; padding: 0; min-width: 0; }
 legend { padding: 0; font-weight: 600; }
 fieldset > div { gap: 4px 18px; margin-top: 4px; }
-#share textarea { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; resize: vertical; }
+#share textarea { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--control); border-radius: 6px; resize: vertical; }
 
 #settings { width: min(640px, calc(100% - 20px)); }
 #settingsList h3, #settingsRules h3 { font-size: 12px; color: var(--muted); margin-top: 14px; }
@@ -130,7 +131,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
 #settings #settingsStatus:not(:empty) { position: sticky; bottom: -14px; padding: 8px 0; background: var(--surface); border-top: 1px solid var(--line); }
 /* The knob's place and the word say it, not the color alone. */
 .switch { display: inline-flex; gap: 8px; align-items: center; min-height: 30px; font-size: 12px; }
-.switch::after { content: ""; width: 38px; height: 22px; border: 1px solid var(--edge); border-radius: 11px; background: radial-gradient(circle at 10px 50%, var(--edge) 7px, transparent 7.5px) var(--sunken); }
+.switch::after { content: ""; width: 38px; height: 22px; border: 1px solid var(--control); border-radius: 11px; background: radial-gradient(circle at 10px 50%, var(--control) 7px, transparent 7.5px) var(--sunken); }
 .switch[aria-checked="true"]::after { border-color: var(--working); background: radial-gradient(circle at 26px 50%, var(--surface) 7px, transparent 7.5px) var(--working); }
 .switch:disabled { cursor: default; color: var(--muted); }
 .switch:disabled::after { opacity: .55; }
@@ -166,12 +167,14 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   .setting > .switch, .setting > select, .setting > .number { grid-area: 1 / 2; }
   .setting select { justify-self: start; }
   body { display: block; height: auto; }
-  header { padding: 10px 14px; gap: 8px; }
-  .progress { flex-basis: 100%; }
-  .meta { flex-basis: 100%; margin: 0; align-items: flex-start; }
-  .meta > div { justify-content: flex-start; }
-  /* The choice shows its own language; the label stays for screen readers. */
-  .tools label > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  header { flex-wrap: wrap; padding: 8px 14px; gap: 8px 12px; }
+  .title { flex: 1 1 calc(100% - 140px); min-width: 0; }
+  .title p#roadmap, #counts { display: none; }
+  /* The icon says it on a narrow screen; the word stays for screen readers. */
+  .tools #summaryOpen { font-size: 0; gap: 0; min-width: 34px; justify-content: center; }
+  .progress { flex-basis: 130px; max-width: none; }
+  #need { padding: 4px 10px; font-size: 13px; }
+  #menu .btn { min-height: 36px; }
   .banner { padding-inline: 14px; }
   main { display: block; }
   #graphPane { overflow: visible; padding: 12px 14px; }
