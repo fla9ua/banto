@@ -4,6 +4,7 @@ What changes for people who use Banto. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- While the dashboard is loading, it says what it is reading instead of that there is nothing, and says so when it takes long. With no issues, or with everything done, it says what to do next and offers requests to copy.
 - A new logo: the plugin icon, the README and the dashboard's browser tab.
 
 ## 0.0.4 - 2026-12-27

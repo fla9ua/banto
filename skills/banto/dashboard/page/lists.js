@@ -13,7 +13,8 @@ let seenActivity = null;
 export function renderLists(plan, issues) {
   const done = issues.filter((i) => i.status === 'done').length;
   const toggle = $('toggleDone');
-  toggle.hidden = !done;
+  // With everything done, the button is in the block in the middle.
+  toggle.hidden = !done || done === issues.length;
   toggle.setAttribute('aria-expanded', showDone);
   const label = t.toggleDone(done, showDone);
   if (toggle.textContent !== label) toggle.replaceChildren(icon(showDone ? 'opened' : 'closed'), label);
@@ -42,6 +43,9 @@ export function renderLists(plan, issues) {
 // Without readable records, "none yet" would be wrong, so say they are unavailable.
 export const noRecords = () => (state.records ? t.unavailable : t.noRecords);
 
+// Until what a section shows has been read, say that, not that there is nothing.
+const emptyText = (known, none, reading = t.reading, failed = t.notRead) => (known ? none : state.githubError && !state.loaded ? failed : reading);
+
 export function renderSide() {
   const byId = new Map(state.issues.map((i) => [i.n, i]));
   keyed($('agents'), state.agents, (a) => a.id, () => el('li', '', cardButton('link work')), (li, a) => {
@@ -52,6 +56,7 @@ export function renderSide() {
   });
   $('records').hidden = !state.records;
   $('records').textContent = state.records ? t.records[state.records] : '';
+  $('noAgents').textContent = emptyText(state.ready, t.noAgents);
   $('noAgents').hidden = state.agents.length > 0 || !!state.records;
 
   const context = state.pmContext;
@@ -107,6 +112,7 @@ export function renderSide() {
     mount(slot, i.reply ? replyNode('list', i.n) : null);
   });
   for (const i of owner) if (i.reply) replyNode('list', i.n).draw();
+  $('noOwner').textContent = emptyText(state.loaded, t.noOwner, t.ownerReading, t.ownerNotRead);
   $('noOwner').hidden = owner.some((i) => i.waits);
   $('ownerBox').toggleAttribute('data-any', owner.length > 0);
 
@@ -154,5 +160,6 @@ export function renderSide() {
   recent($('activityRest'), state.activity.slice(RECENT_SHOWN));
   $('activityMore').hidden = state.activity.length <= RECENT_SHOWN;
   $('activityMore').firstElementChild.textContent = t.showMore(state.activity.length - RECENT_SHOWN);
+  $('noActivity').textContent = emptyText(state.loaded, t.noActivity);
   $('noActivity').hidden = state.activity.length > 0;
 }
