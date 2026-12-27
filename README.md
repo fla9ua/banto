@@ -95,7 +95,7 @@ Then restart Claude Code. `claude plugin list` shows your version, and [CHANGELO
 To stay on one version, add the marketplace with its tag (remove the marketplace first if you have it):
 
 ```sh
-claude plugin marketplace add fla9ua/banto#banto--v0.0.2
+claude plugin marketplace add fla9ua/banto#banto--v0.0.3
 ```
 
 ## Use
@@ -104,6 +104,16 @@ Start Claude Code in your project and ask for the work:
 
 ```
 /banto:banto Let people tag recipes and filter the list by tag.
+```
+
+Other things to ask for:
+
+```
+/banto:banto Read the open issues, set their order and dependencies, and work through the P1 ones.
+```
+
+```
+/banto:banto Show me the dashboard and tell me what is waiting for me. Do not start new work.
 ```
 
 Claude also picks the skill by itself for new features, ongoing improvement and larger work, in any project. Questions and fixes of a few lines are left alone.
@@ -266,6 +276,8 @@ An example with every choice turned on:
 If Banto helps you, a star on GitHub or a shared progress picture helps other people find it.
 
 ## What it reads and sends
+
+[PRIVACY.md](PRIVACY.md) is the short version.
 
 The dashboard reads:
 

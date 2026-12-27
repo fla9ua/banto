@@ -95,7 +95,7 @@ claude plugin update banto@banto
 特定の版を使い続けるには、タグを付けてマーケットプレイスを追加します(追加済みなら先に外します)。
 
 ```sh
-claude plugin marketplace add fla9ua/banto#banto--v0.0.2
+claude plugin marketplace add fla9ua/banto#banto--v0.0.3
 ```
 
 ## 使い方
@@ -104,6 +104,16 @@ claude plugin marketplace add fla9ua/banto#banto--v0.0.2
 
 ```
 /banto:banto レシピにタグを付けて、一覧をタグで絞り込めるようにして。
+```
+
+ほかの頼み方の例です。
+
+```
+/banto:banto 開いているIssueを読んで順番と依存関係を決め、P1から進めて。
+```
+
+```
+/banto:banto ダッシュボードを開いて、私の判断待ちを教えて。新しい作業は始めないで。
 ```
 
 呼び出さなくても、新しい機能、継続的な改善、大きめの作業を頼むと、Claudeはどのプロジェクトでも自分からこのスキルを使います。質問や数行の修正には使いません。
@@ -266,6 +276,8 @@ URL(`http://127.0.0.1:4777/`、使われていれば次の空きポート)が表
 Bantoが役に立ったら、GitHubのStarや、進み具合の画像の共有をしてもらえるとうれしいです。
 
 ## 読むものと送るもの
+
+短くまとめたものは [PRIVACY.md](PRIVACY.md)(英語)にあります。
 
 ダッシュボードが読むもの:
 
