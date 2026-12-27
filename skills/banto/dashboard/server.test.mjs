@@ -249,6 +249,52 @@ test('history entries carry a kind decided by the tool name', () => {
   assert.equal(acc.history[0].kind, 'edit');
 });
 
+test('MCP calls are named "server: tool", without their arguments', () => {
+  const name = (n) => describeTool({ name: n, input: { file_path: '/a/SECRET.ts', query: 'SECRET' } });
+  assert.deepEqual([
+    'mcp__github__issue_read', 'mcp__plugin_github_github__issue_read', 'mcp__plugin_acme_search__find__all',
+    'mcp__claude_ai_Drive__list', 'mcp__github', 'mcp__github__', 'mcp____list',
+  ].map(name), [
+    'github: issue_read', 'github: issue_read', 'acme_search: find__all',
+    'Drive: list', 'mcp__github', 'mcp__github__', 'mcp____list',
+  ]);
+  assert.equal(kindOfTool('mcp__github__issue_read'), 'mcp');
+  assert.equal(name(`mcp__s__${'x'.repeat(500)}`).length, name('y'.repeat(500)).length);
+});
+
+test('history says which MCP calls failed and can list them alone, with no contents', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'dash-mcp-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = join(root, 'p', 's', 'subagents');
+  await mkdir(dir, { recursive: true });
+  const call = (id, name) => reply(`m-${id}`, id, undefined, [{ type: 'tool_use', id: `t${id}`, name, input: { description: `step ${id}`, q: 'ARG-SECRET' } }]);
+  const result = (id, failed) => row('user', id, { content: [{ type: 'tool_result', tool_use_id: `t${id}`, content: 'RESULT-SECRET', ...(failed && { is_error: true }) }] });
+  // Two MCP calls, one of them failed, older than more other steps than are sent. A failed command.
+  await writeFile(join(dir, 'agent-1.jsonl'), [
+    row('user', 0, { content: 'issue-4-map in me/fake' }),
+    call(1, 'mcp__github__issue_read'), result(1, true), call(2, 'mcp__github__list_issues'), result(2),
+    ...Array.from({ length: 110 }, (_, i) => call(i + 3, 'Bash')), result(3, true),
+  ].map(line).join(''));
+  const run = async (cmd, args) => {
+    const a = args.join(' ');
+    if (cmd === 'git') return a.startsWith('worktree') ? 'worktree /nowhere\nbranch refs/heads/main\n' : 'issue-4-map\nmain\n';
+    if (a.startsWith('issue list')) return JSON.stringify([issue(4)]);
+    if (a.startsWith('pr list')) return '[]';
+    return a.startsWith('api') ? '4000' : view('me/fake');
+  };
+  const collector = createCollector({ repo: '/nowhere', run, projectsDir: root });
+  await collector.refreshGithub();
+  await collector.refreshLocal();
+  const all = collector.history(4);
+  assert.deepEqual([all.total, all.mcp, all.entries.length], [112, 2, 100]);
+  assert.ok(all.entries.every((e) => e.kind === 'command' && !('failed' in e)));
+  const only = collector.history(4, 'mcp');
+  assert.deepEqual([only.total, only.mcp], [2, 2]);
+  assert.deepEqual(only.entries.map((e) => [e.text, e.kind, e.failed]), [['github: list_issues', 'mcp', undefined], ['github: issue_read', 'mcp', true]]);
+  assert.equal(collector.history(4, 'command').total, 112);
+  assert.ok(!JSON.stringify([all, only]).includes('SECRET'));
+});
+
 test('a history step ends when its result arrives, and says so while it is still running', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'dash-steps-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -396,6 +442,8 @@ test('only repositories given at startup can be chosen, and history reveals no c
   const history = await get(port, '/history?repo=0&n=4');
   assert.deepEqual(JSON.parse(history.body).entries.map((e) => e.text), ['Check types']);
   assert.ok(!history.body.includes('SECRET'));
+  const filtered = JSON.parse((await get(port, '/history?repo=0&n=4&kind=mcp')).body);
+  assert.deepEqual([filtered.total, filtered.mcp], [0, 0]);
   assert.equal((await get(port, '/history?repo=0&n=4', { host: 'evil.example' })).res.statusCode, 403);
   assert.equal(JSON.parse((await get(port, '/history?repo=1&n=4')).body).total, 0);
 });

@@ -22,8 +22,17 @@ export function promptOf(head) {
   return null;
 }
 
+// An MCP tool is named mcp__<server>__<tool>; shown as "server: tool". A plugin's server is
+// plugin_<plugin>_<server>, which can be split apart only when the two are the same word.
+function mcpTool(name) {
+  const [, server = '', tool] = /^mcp__(.+?)__(.+)$/.exec(name) ?? [];
+  const short = server.replace(/^plugin_(.+)_\1$/, '$1').replace(/^(plugin_|claude_ai_)/, '');
+  return short && tool ? `${short}: ${tool}` : name;
+}
+
 export function describeTool({ name, input } = {}) {
   if (typeof name !== 'string') return null;
+  if (name.startsWith('mcp__')) return clip(mcpTool(name));
   if (name === 'Bash') return typeof input?.description === 'string' && input.description ? clip(input.description) : 'Bash';
   const file = input?.file_path ?? input?.notebook_path;
   return clip(typeof file === 'string' ? `${name} ${file.split(/[\\/]/).pop()}` : name);
@@ -31,6 +40,7 @@ export function describeTool({ name, input } = {}) {
 
 // A rough kind of a tool call, from the tool's name alone; the page picks an icon by it.
 export function kindOfTool(name) {
+  if (String(name).startsWith('mcp__')) return 'mcp';
   if (name === 'Bash') return 'command';
   if (['Read', 'NotebookRead'].includes(name)) return 'read';
   if (['Edit', 'MultiEdit', 'Write', 'NotebookEdit'].includes(name)) return 'edit';
@@ -72,6 +82,8 @@ export function addRow(acc, row) {
       if (block?.type !== 'tool_result') continue;
       const step = acc.open.get(block.tool_use_id);
       if (step && Number.isFinite(at)) step.end = Math.max(at, step.at);
+      // Only that it failed, never what the error said.
+      if (step?.kind === 'mcp' && block.is_error === true) step.failed = true;
       acc.open.delete(block.tool_use_id);
       noteResult(acc.commands, block.tool_use_id, block.is_error === true);
     }

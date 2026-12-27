@@ -103,7 +103,7 @@ test('numbers stay the same after the records are deleted, and nothing else is s
   await rm(join(root, 'projects'), { recursive: true });
   const gone = await collect(options());
   assert.deepEqual(numbers(gone), before);
-  assert.deepEqual(gone.history(4), { total: 0, entries: [], saved: true });
+  assert.deepEqual(gone.history(4), { total: 0, mcp: 0, entries: [], saved: true });
   assert.deepEqual(gone.snapshot().agents, []);
 });
 

@@ -179,29 +179,57 @@ export function renderDetail() {
 }
 
 let historyFor = '';
+let historyIssue = null;
+let mcpOnly = false;
 async function loadHistory(i) {
+  const another = historyIssue?.n !== i.n;
+  historyIssue = i;
+  if (another) mcpOnly = false;
   // An agent going quiet changes what its unfinished step says.
-  const want = `${i.n} ${i.agents.map((a) => `${a.lastAt}:${a.active}`).join()}`;
+  const want = `${i.n} ${mcpOnly} ${i.agents.map((a) => `${a.lastAt}:${a.active}`).join()}`;
   if (historyFor === want) return;
-  if (!historyFor.startsWith(`${i.n} `)) {
-    showHistory(0, []);
-    $('historyNote').hidden = false;
-    $('historyNote').textContent = i.agents.length ? t.historyLoading : noRecords();
+  if (another) {
+    showFilter(0);
+    blankHistory(i.agents.length ? t.historyLoading : noRecords());
   }
   historyFor = want;
   try {
-    const res = await fetch(`/history?repo=${REPO}&n=${i.n}`);
+    const res = await fetch(`/history?repo=${REPO}&n=${i.n}${mcpOnly ? '&kind=mcp' : ''}`);
     if (!res.ok) throw new Error();
-    const { total, entries, saved } = await res.json();
+    const { total, entries, saved, mcp } = await res.json();
     if (historyFor !== want) return;
+    // With no MCP call left there is no button to turn the filter off with.
+    if (mcpOnly && !mcp) {
+      mcpOnly = false;
+      return loadHistory(i);
+    }
+    showFilter(mcp);
     showHistory(total, entries, saved);
   } catch {
     if (historyFor === want) {
-      historyFor = `${i.n} `;
+      historyFor = '';
       $('historyNote').hidden = false;
       $('historyNote').textContent = t.historyFailed;
     }
   }
+}
+function showFilter(mcp) {
+  const button = $('historyMcp');
+  button.hidden = !mcp;
+  button.textContent = t.historyMcpOnly(mcp);
+  button.setAttribute('aria-pressed', mcpOnly);
+}
+$('historyMcp').addEventListener('click', () => {
+  mcpOnly = !mcpOnly;
+  $('historyMcp').setAttribute('aria-pressed', mcpOnly);
+  // What is listed belongs to the other choice.
+  blankHistory(t.historyLoading);
+  loadHistory(historyIssue);
+});
+function blankHistory(note) {
+  showHistory(0, []);
+  $('historyNote').hidden = false;
+  $('historyNote').textContent = note;
 }
 // Newest first: the latest few, and the rest behind "show all".
 function showHistory(total, entries, saved) {
@@ -220,7 +248,8 @@ function showHistory(total, entries, saved) {
     const when = el('span', 'when', e.stamp ? stamp(label, e.stamp, e.from) : label, el('span', 'sr', ` (${e.exact})`));
     when.title = e.exact;
     const mine = icon(kind);
-    li.replaceChildren(mine, el('span', '', el('span', 'sr', `${t.historyKind[kind]}: `), e.text), when);
+    li.replaceChildren(mine, el('span', '', el('span', 'sr', `${t.historyKind[kind]}: `), e.text,
+      ...(e.failed ? [' ', el('strong', 's-fail', t.stepFailed)] : [])), when);
     li.title = `${t.historyKind[kind]}${e.model ? ` / ${e.model}` : ''}`;
   });
   draw($('history'), items.slice(0, HISTORY_FIRST));
