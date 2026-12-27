@@ -1,3 +1,5 @@
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/logo-dark.png">
   <img width="96" alt="" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/logo-light.png">
@@ -5,7 +7,9 @@
 
 # Banto
 
-English | [日本語](README.ja.md)
+English | <a href="README.ja.md">日本語</a>
+
+</div>
 
 Banto is a Claude Code plugin in which Claude acts as product manager: it splits your request into GitHub Issues, has subagents work through them in dependency order, reviews their pull requests and merges them. A dashboard on your own computer shows what is running, what is waiting and what needs you. It is made to carry on **without routine check-ins**, so read [what Claude does without asking](#what-claude-does-without-asking) before you use it.
 

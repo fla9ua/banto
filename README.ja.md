@@ -1,3 +1,5 @@
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/logo-dark.png">
   <img width="96" alt="" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/logo-light.png">
@@ -5,7 +7,9 @@
 
 # Banto
 
-[English](README.md) | 日本語
+<a href="README.md">English</a> | 日本語
+
+</div>
 
 Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用のプラグインです。頼んだ内容をGitHub Issueに分け、依存の順にサブエージェントに進めさせ、Pull Requestをレビューしてマージします。手元で動くダッシュボードに、動いている作業、待っている作業、あなたの判断が要るものが出ます。**途中の確認をとらずに進める**作りなので、使う前に[Claudeが確認せずに行うこと](#claudeが確認せずに行うこと)を読んでください。
 
