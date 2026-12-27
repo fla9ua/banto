@@ -61,7 +61,10 @@ async function useLink() {
 
 let setup = null; // what the server last said about the settings
 let setupStamp;
-let sending = false;
+let sending = 0; // changes on their way
+let saves = Promise.resolve(); // one after another
+let typing = null; // a number field with an entry that is not saved yet
+let pressed = false; // a redraw now would take the control away from under the pointer
 export const setupPath = `/settings?repo=${REPO}`;
 const settingsScope = () => ($('scopeRepo').checked ? 'repo' : 'all');
 
@@ -84,9 +87,12 @@ async function loadSettings(clear) {
     $('settingsStatus').textContent = t.setup.failed.offline;
   }
 }
-async function saveSetting(item, value) {
+function saveSetting(item, value) {
   const scope = settingsScope();
-  sending = true;
+  sending++;
+  saves = saves.then(() => post(item, value, scope));
+}
+async function post(item, value, scope) {
   let text;
   try {
     const { ok, data } = await send(setupPath, JSON.stringify({ key: item.key, value, scope }));
@@ -98,47 +104,94 @@ async function saveSetting(item, value) {
   } catch {
     text = t.setup.failed.offline;
   }
-  sending = false;
+  sending--;
   $('settingsList').sig = null; // a refused choice goes back to what is set
   drawSettings();
   $('settingsStatus').textContent = text;
+}
+// A whole number typed freely. It is saved on Enter or on leaving the field, not at every key or arrow step.
+function numberField(item, saved, disabled) {
+  const input = el('input');
+  input.type = 'number';
+  input.min = item.min;
+  input.step = 1;
+  input.inputMode = 'numeric';
+  input.value = saved;
+  input.disabled = disabled;
+  input.dataset.key = `${item.key}-number`;
+  input.setAttribute('aria-labelledby', `setting-${item.key}`);
+  input.setAttribute('aria-describedby', `setting-${item.key}-about`);
+  const commit = () => {
+    if (typing !== input) return;
+    typing = null;
+    const value = /^\d+$/.test(input.value) ? Number(input.value) : NaN;
+    if (!Number.isSafeInteger(value) || value < item.min) {
+      input.value = saved;
+      $('settingsStatus').textContent = t.setup.failed.number;
+    } else if (value !== saved) return saveSetting(item, value);
+    drawSettings(); // what came in while typing
+  };
+  let stepping = false;
+  input.addEventListener('input', () => { typing = input; });
+  input.addEventListener('keydown', (e) => {
+    stepping = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+    if (e.key === 'Enter') commit();
+  });
+  input.addEventListener('keyup', () => { stepping = false; });
+  input.addEventListener('change', () => { if (!stepping) commit(); });
+  input.addEventListener('blur', commit);
+  return el('span', 'field', input, t.setup.unit);
 }
 function settingRow(item, scope, writable) {
   const { name, about } = item.words[LANG];
   const { value, waiting } = item[scope];
   const fixed = item.effective.from === 'launch';
   const id = `setting-${item.key}`;
-  // For all repositories it is on or off; one repository can also follow the others.
-  const choice = scope === 'all' ? el('button', 'switch', t.setup.value(value)) : el('select');
-  if (scope === 'all') {
+  // For all repositories a setting is on, off or a number; one repository can also follow the others.
+  const number = item.min !== null;
+  const toggle = scope === 'all' && !number;
+  const choice = toggle ? el('button', 'switch', t.setup.value(value)) : number && scope === 'all' ? null : el('select');
+  if (toggle) {
     choice.type = 'button';
     choice.setAttribute('role', 'switch');
     choice.setAttribute('aria-checked', value);
-    choice.addEventListener('click', () => { if (!sending) saveSetting(item, !value); });
-  } else {
-    choice.append(...[[null, t.setup.same(item.all.value)], [true, t.setup.value(true)], [false, t.setup.value(false)]].map(([v, text]) => {
+    choice.addEventListener('click', () => saveSetting(item, !value));
+  } else if (choice) {
+    // Its own number starts from the one that is followed now.
+    const values = number ? [['own', t.setup.own, value ?? item.all.value]] : [true, false].map((v) => [v, t.setup.value(v), v]);
+    values.unshift([null, t.setup.same(t.setup.value(item.all.value)), null]);
+    choice.append(...values.map(([v, text]) => {
       const option = el('option', '', text);
       option.value = String(v);
       return option;
     }));
-    choice.value = String(value);
-    choice.addEventListener('change', () => saveSetting(item, { true: true, false: false, null: null }[choice.value]));
+    choice.value = String(number && value !== null ? 'own' : value);
+    choice.addEventListener('change', () => saveSetting(item, values[choice.selectedIndex][2]));
   }
-  choice.disabled = !writable || fixed;
-  choice.dataset.key = item.key;
-  choice.setAttribute('aria-labelledby', id);
-  choice.setAttribute('aria-describedby', `${id}-about`);
+  const disabled = !writable || fixed;
+  if (choice) {
+    choice.disabled = disabled;
+    choice.dataset.key = item.key;
+    choice.setAttribute('aria-labelledby', id);
+    choice.setAttribute('aria-describedby', `${id}-about`);
+  }
+  const field = number && (scope === 'all' || value !== null) ? numberField(item, value, disabled) : null;
+  const control = number ? el('div', 'number', ...[choice, field].filter(Boolean)) : choice;
   const title = el('strong', '', name);
   title.id = id;
   // What is shown is what counts, unless a line says otherwise.
   const now = item.effective.value;
+  const other = (key) => setup.items.find((i) => i.key === key);
+  const by = item.atOnce?.by && other(item.atOnce.by);
   const notes = [
-    fixed ? t.setup.launch(now) : now !== (value ?? item.all.value) ? t.setup.differs(now) : null,
-    item.idle ? t.setup.idle(setup.items.find((i) => i.key === item.needs).words[LANG].name) : null,
+    fixed ? t.setup.launch(t.setup.value(now)) : now !== (value ?? item.all.value) ? t.setup.differs(t.setup.value(now)) : null,
+    item.idle ? t.setup.idle(other(item.needs).words[LANG].name) : null,
+    by ? t.setup.lowered(t.setup.value(item.atOnce.value), by.words[LANG].name, t.setup.value(by.effective.value)) : null,
+    number && !by && (value ?? item.all.value) > 4 ? t.setup.many : null,
   ].filter(Boolean);
   const text = el('div', '', el('p', 'muted', about), ...notes.map((line) => el('p', 'note s-owner', line)));
   text.id = `${id}-about`;
-  const row = el('li', 'setting', el('div', '', title, text), choice);
+  const row = el('li', 'setting', el('div', '', title, text), control);
   if (waiting) {
     const keep = el('button', 'btn', t.setup.keep);
     keep.type = 'button';
@@ -161,7 +214,8 @@ function drawSettings() {
   $('settingsNote').textContent = note;
   const scope = settingsScope();
   const writable = unlocked && !problem;
-  swap($('settingsList'), [items, scope, writable], () => [...new Set(items.map((i) => i.group))].flatMap((group) => [
+  // Not while an entry is being typed or a control is being pressed: that draws it afterwards.
+  if (!pressed && !(typing && typing === document.activeElement)) swap($('settingsList'), [items, scope, writable], () => [...new Set(items.map((i) => i.group))].flatMap((group) => [
     el('h3', '', t.setup.groups[group]),
     el('ul', '', ...items.filter((i) => i.group === group).map((i) => settingRow(i, scope, writable))),
   ]));
@@ -184,6 +238,14 @@ export function setUpSettings() {
   $('settingsClose').prepend(icon('close'));
   $('settingsOpen').addEventListener('click', openSettings);
   $('settingsClose').addEventListener('click', () => $('settings').close());
+  $('settingsList').addEventListener('pointerdown', () => { pressed = true; });
+  for (const end of ['pointerup', 'pointercancel']) {
+    window.addEventListener(end, () => {
+      if (!pressed) return;
+      pressed = false;
+      setTimeout(drawSettings); // after the click
+    });
+  }
   $('settings').addEventListener('close', () => $('settingsOpen').focus({ preventScroll: true }));
   for (const id of ['scopeAll', 'scopeRepo']) $(id).addEventListener('change', () => { $('settingsStatus').textContent = ''; drawSettings(); });
   window.addEventListener('hashchange', useLink);

@@ -147,6 +147,10 @@ test('only a page with the key can change settings, and only settings', { timeou
   const loose = await change(port, key, { key: 'confirm_first_merge', value: false, scope: 'repo' });
   const item = loose.body.items.find((i) => i.key === 'confirm_first_merge');
   assert.deepEqual([item.effective.value, item.repo.waiting], [true, true]);
+  // A number is checked like the command checks it.
+  for (const value of [0, -1, 2.5, '6', true]) assert.equal((await change(port, key, { key: 'max_agents', value, scope: 'all' })).status, 400, String(value));
+  const number = await change(port, key, { key: 'max_agents', value: 11, scope: 'all' });
+  assert.deepEqual(number.body.items.find((i) => i.key === 'max_agents').effective, { value: 11, from: 'all' });
   for (const word of ['accept', 'firstMergeApproved']) assert.equal((await change(port, key, { key: 'confirm_first_merge', value: false, scope: 'repo', [word]: true })).status, 400);
 });
 

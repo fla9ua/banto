@@ -154,7 +154,7 @@ Other things to ask for:
 
 Claude also picks the skill by itself for new features, ongoing improvement and larger work, in any project. Questions and fixes of a few lines are left alone.
 
-It then reads the project, creates the issues and their dependencies, starts the dashboard and gives you its URL, and runs up to four subagents at a time, each in its own `git worktree`. Issues that only you can do are labeled `needs-owner` and listed under "Needs you".
+It then reads the project, creates the issues and their dependencies, starts the dashboard and gives you its URL, and runs up to four subagents at a time (a [setting](#settings)), each in its own `git worktree`. Issues that only you can do are labeled `needs-owner` and listed under "Needs you".
 
 ### What Claude does without asking
 
@@ -183,6 +183,7 @@ Press **Settings** on the dashboard to choose what Banto does, for all repositor
 | Setting | Name for `settings.mjs` | Starts as | A change takes effect |
 | --- | --- | --- | --- |
 | Work in parallel with worktrees | `worktrees` | On | from the next issue |
+| Agents at the same time | `max_agents` | 4 | from the next issue |
 | Stack pull requests | `stacked_prs` | Off | from the next issue |
 | You review before merging | `human_review` | Off | at the next push or merge |
 | Ask before the first push and merge | `confirm_first_merge` | On | at the next push or merge |
@@ -193,7 +194,8 @@ Press **Settings** on the dashboard to choose what Banto does, for all repositor
 | Show usage limits | `show_limits` | On | right away |
 | Count the main conversation | `count_main` | On | right away |
 
-- **Use less** runs at most 2 agents at a time instead of 4, gives them Sonnet or a cheaper model, and keeps Claude's review to the essentials (acceptance criteria, the key parts of the diff, screens whose look changed). Tests and CI still run. The model of your main conversation does not change.
+- **Agents at the same time** can be any whole number from 1 up. More of them finish sooner, but reach usage limits sooner, use more of your computer and make more conflicts between changes. It counts as 1 while worktrees are off, and as 2 at most with Use less on. Lowering it stops no running agent: Claude starts no new one until fewer are running.
+- **Use less** runs at most 2 agents at a time, gives them Sonnet or a cheaper model, and keeps Claude's review to the essentials (acceptance criteria, the key parts of the diff, screens whose look changed). Tests and CI still run. The model of your main conversation does not change.
 - **Turning off your review, or the question before the first push and merge,** takes effect only after Claude has asked you once in the Claude Code session. Asking before anything irreversible is not a setting and cannot be turned off.
 - **Changing settings or sending comments from the page needs that link once per browser and address.** It works once, within an hour. After that the usual URL is enough, also after a restart. Other browsers, and other users of the computer, can only look. If the page says "view only", ask Claude for the link.
 - **Launch options come first**: with `--no-save`, `--save-dir` or `BANTO_NO_SAVE`, saving is fixed and the screen says so. `BANTO_SAVE_DIR` only names the folder.

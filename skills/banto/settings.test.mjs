@@ -5,7 +5,7 @@ import { chmod, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from '
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { change, command, effective, homeOf, openSettings, parseSettings, SETTINGS, settle, viewOf } from './settings.mjs';
+import { agentsAtOnce, change, command, effective, homeOf, openSettings, parseSettings, SETTINGS, settle, viewOf } from './settings.mjs';
 
 const POSIX = process.platform !== 'win32';
 const REPO = { id: 'R_one', name: 'me/one' };
@@ -20,10 +20,12 @@ const saved = async (home) => JSON.parse(await readFile(join(home, 'settings.jso
 test('each row of the table is complete, in both languages', () => {
   for (const s of SETTINGS) {
     assert.match(s.key, /^[a-z_]+$/);
-    assert.ok(['now', 'issue', 'merge'].includes(s.from) && typeof s.start === 'boolean', s.key);
+    assert.ok(['now', 'issue', 'merge'].includes(s.from), s.key);
+    assert.ok(s.min !== undefined ? s.start >= s.min && s.safe === undefined : typeof s.start === 'boolean', s.key);
     if (s.needs) assert.ok(SETTINGS.some((other) => other.key === s.needs), s.key);
     if (s.guide) assert.ok(existsSync(new URL(`./references/${s.guide}`, import.meta.url)), s.guide);
-    for (const text of [s.claude.on, s.claude.off, ...['en', 'ja'].flatMap((l) => [s.words[l].name, s.words[l].about])]) assert.ok(text, s.key);
+    const told = s.min !== undefined ? [s.claude({ value: s.start, by: null }, s.start)] : [s.claude.on, s.claude.off];
+    for (const text of [...told, ...['en', 'ja'].flatMap((l) => [s.words[l].name, s.words[l].about])]) assert.ok(text, s.key);
   }
   assert.equal(new Set(SETTINGS.map((s) => s.key)).size, SETTINGS.length);
 });
@@ -204,6 +206,50 @@ test('stacking is not used without worktrees, and says so', async (t) => {
   assert.match(await say('set worktrees off --here'), /- stacked_prs: on \(all repositories\)\. NOT USED while worktrees is off\. Start an issue only when[^\n]*\n- human/);
   const idle = (repoId) => viewOf(settings.read().data, repoId).find((i) => i.key === 'stacked_prs').idle;
   assert.deepEqual([idle('R_one'), idle('R_two')], [true, false]);
+});
+
+test('the number of agents: what can be typed, and what other settings leave of it', () => {
+  assert.deepEqual(agentsAtOnce(6, true, false), { value: 6, by: null });
+  assert.deepEqual(agentsAtOnce(6, true, true), { value: 2, by: 'low_usage' });
+  assert.deepEqual(agentsAtOnce(1, true, true), { value: 1, by: null });
+  assert.deepEqual(agentsAtOnce(6, false, true), { value: 1, by: 'worktrees' });
+
+  const data = { v: 1 };
+  assert.deepEqual(effective(data, 'max_agents', 'R_one'), { value: 4, from: 'start' });
+  change(data, { key: 'max_agents', value: 8 });
+  change(data, { key: 'max_agents', value: 3, repo: REPO });
+  assert.deepEqual([effective(data, 'max_agents', 'R_one'), effective(data, 'max_agents', 'R_two')], [{ value: 3, from: 'repo' }, { value: 8, from: 'all' }]);
+  change(data, { key: 'max_agents', value: null, repo: REPO });
+  assert.deepEqual(effective(data, 'max_agents', 'R_one'), { value: 8, from: 'all' });
+  for (const value of [1, 5, 100]) change(data, { key: 'max_agents', value, repo: OTHER });
+  change(data, { key: 'max_agents', value: null, repo: OTHER });
+  for (const value of [0, -1, 2.5, '6', true, NaN, Infinity, 2 ** 53, null]) {
+    assert.throws(() => change(data, { key: 'max_agents', value }), { kind: 'invalid', message: /a whole number, 1 or more/ }, String(value));
+  }
+  assert.throws(() => change(data, { key: 'worktrees', value: 1 }), { kind: 'invalid' });
+  // What cannot be chosen, written into the file by hand, counts as not set.
+  for (const value of [0, -3, 1.5, '6', true, null, 1e300]) {
+    assert.deepEqual(effective({ v: 1, all: { values: { max_agents: value } } }, 'max_agents'), { value: 4, from: 'start' }, String(value));
+  }
+
+  change(data, { key: 'low_usage', value: true, repo: REPO });
+  const item = (repoId) => viewOf(data, repoId).find((i) => i.key === 'max_agents');
+  assert.deepEqual([item('R_one').atOnce, item('R_two').atOnce], [{ value: 2, by: 'low_usage' }, { value: 8, by: null }]);
+});
+
+test('the command takes a number of agents and tells Claude how many to run', async (t) => {
+  const settings = openSettings(join(await temp(t), 'home'));
+  const say = (line) => command(line.split(' '), { settings, run: async () => JSON.stringify({ id: 'R_one', nameWithOwner: 'me/one' }), env: {} });
+  assert.match(await say('show'), /- max_agents: 4 \(starting value\)\. Run at most 4 subagents at a time\. Stop none/);
+  assert.match(await say('set max_agents 6'), /- max_agents: 6 \(all repositories\)\. Run at most 6 subagents at a time\./);
+  assert.match(await say('set max_agents 8 --here'), /- max_agents: 8 \(this repository only\)/);
+  assert.match(await say('set max_agents same --here'), /- max_agents: 6 \(all repositories\)/);
+  assert.match(await say('set low_usage on'), /- max_agents: 6 \(all repositories\)\. Run at most 2 subagents at a time because low_usage is on \(chosen: 6\)/);
+  assert.match(await say('set worktrees off'), /Run at most 1 subagent at a time because worktrees is off \(chosen: 6\)/);
+  assert.match(await say('set max_agents 25'), /- max_agents: 25 /);
+  for (const bad of ['on', 'off', '0', '-3', '2.5', '2.0', '1e2', 'six', '', 'same']) await assert.rejects(say(`set max_agents ${bad}`), { kind: 'invalid', message: /whole number, 1 or more/ }, bad);
+  await assert.rejects(say('set worktrees 1'), { kind: 'invalid' });
+  await assert.rejects(say('set max_agents'), { message: /max_agents takes a whole number instead of on\|off, 1 or more/ });
 });
 
 test('where the folder is', () => {
