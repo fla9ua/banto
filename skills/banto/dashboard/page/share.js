@@ -1,5 +1,5 @@
 // The share dialog and picture.
-import { $, icon, el } from './base.js';
+import { $, icon, el, focusBack } from './base.js';
 import { usd } from './format.js';
 import { t } from './language.js';
 import { state } from './main.js';
@@ -115,7 +115,7 @@ function drawPicture(canvas, data) {
   write(words.done(data.total), 72, 380, { size: 48, max: 560, weight: 600 });
   c.fillStyle = color('--sunken');
   c.fillRect(72, 402, 540, 16);
-  c.fillStyle = color('--done');
+  c.fillStyle = color('--bar');
   c.fillRect(72, 402, data.total ? (540 * data.done) / data.total : 0, 16);
 
   drawGraph(c, data, { x: 670, y: 52, w: 458, h: 362 }, color);
@@ -220,7 +220,7 @@ export function setUpSharing() {
   $('shareMenu').hidden = !canShareImage;
   $('shareOpen').addEventListener('click', openShare);
   $('shareClose').addEventListener('click', () => $('share').close());
-  $('share').addEventListener('close', () => $('shareOpen').focus({ preventScroll: true }));
+  $('share').addEventListener('close', () => focusBack('shareOpen'));
   for (const id of ['shareRepo', 'shareTitles', 'shareCost']) $(id).addEventListener('change', () => updateShare(true));
   // The link is not part of the text, so edits stay.
   $('shareLink').addEventListener('change', updatePost);

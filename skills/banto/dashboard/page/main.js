@@ -1,10 +1,11 @@
 // Drawing the whole screen, and startup.
-import { $, el, external, STATUSES, keyed, statusMark, flash, icon, mark, REPO } from './base.js';
+import { $, el, external, STATUSES, keyed, statusMark, flash, icon, REPO } from './base.js';
 import { CATCH_UP_MS, createCatchUp } from './catchup.js';
 import { renderCenter, setUpCenter } from './center.js';
 import { renderDetail, markSelection, closeDetail } from './detail.js';
 import { shortTime, stamp, fullTime, timeText } from './format.js';
 import { showDone, renderGraph, setUpView, toggleDone } from './graph.js';
+import { setUpHeader, fitHeader, connection, renderRepoName } from './header.js';
 import { t, LANG, preference } from './language.js';
 import { layout } from './layout.js';
 import { renderLists, renderSide } from './lists.js';
@@ -47,14 +48,15 @@ export function render() {
   const focused = document.activeElement;
   const heading = JSON.stringify([state.repo, state.github?.url]);
   if ($('repo').sig !== heading) {
-    $('repo').replaceChildren(state.github?.url ? external(state.github.url, state.repo) : state.repo);
+    renderRepoName(state.repo, state.github?.url);
     $('repo').sig = heading;
   }
   $('shareOpen').disabled = !state.ready;
   // Ready: GitHub and the local records have both been read once.
   $('summaryOpen').disabled = !state.ready;
   if (state.roadmap) {
-    if ($('roadmap').sig !== state.roadmap.title) $('roadmap').replaceChildren(external(state.roadmap.url, state.roadmap.title));
+    if ($('roadmap').sig !== state.roadmap.title) $('roadmap').replaceChildren(external(state.roadmap.url, el('span', '', state.roadmap.title)));
+    $('roadmap').title = state.roadmap.title;
     $('roadmap').sig = state.roadmap.title;
   } else $('roadmap').textContent = '';
   const { done, total } = state.progress;
@@ -69,9 +71,14 @@ export function render() {
   document.title = state.loaded ? pageTitle() : `${state.repo} - ${PRODUCT}`;
   renderRepos();
 
-  const counts = STATUSES.filter((s) => s !== 'dropped' && s !== 'done')
+  // What needs the owner is on the button beside the name, not here.
+  const counts = STATUSES.filter((s) => !['dropped', 'done', 'owner'].includes(s))
     .map((s) => ({ s, n: state.issues.filter((i) => i.status === s).length })).filter((c) => c.n);
-  keyed($('counts'), counts, (c) => c.s, () => el('li'), (li, c) => li.replaceChildren(statusMark(c.s), el('span', 'num', String(c.n))));
+  keyed($('counts'), counts, (c) => c.s, () => el('li'), (li, c) => {
+    const label = statusMark(c.s);
+    label.append(el('span', 'num', String(c.n)));
+    li.replaceChildren(label);
+  });
 
   const errors = [];
   const reason = ({ kind, detail }) => (t.errors[kind] ?? t.errors.other)(detail);
@@ -98,6 +105,7 @@ export function render() {
   }
   renderDetail();
   markSelection();
+  fitHeader();
   if (focused?.isConnected && document.activeElement !== focused && focused !== document.body) focused.focus({ preventScroll: true });
 }
 
@@ -107,11 +115,6 @@ function showError(text) {
   if (text && box.textContent !== text) box.replaceChildren(icon('alert'), el('span', '', text));
 }
 
-function connection(name, text) {
-  if ($('conn').dataset.state === name) return;
-  $('conn').dataset.state = name;
-  $('conn').replaceChildren(mark(name, text, name === 'online' ? 's-ready' : 's-fail'));
-}
 // Fixed text in the markup.
 function localize() {
   document.documentElement.lang = LANG;
@@ -146,8 +149,8 @@ $('lang').addEventListener('change', (e) => {
 });
 $('close').prepend(icon('close'));
 $('close').addEventListener('click', closeDetail);
-// Escape closes an open dialog by itself, and then leaves the detail pane alone.
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && !document.querySelector('dialog[open]')) closeDetail(); });
+// Escape closes an open dialog or menu by itself, and then leaves the detail pane alone.
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && !document.querySelector('dialog[open], #menu:popover-open')) closeDetail(); });
 setUpSharing();
 setUpSummary();
 setUpView();
@@ -158,18 +161,9 @@ $('notify').addEventListener('click', switchNotify);
 $('repoSelect').addEventListener('change', (e) => { location.search = `?repo=${Number(e.target.value)}`; });
 renderNotify();
 
-// On narrow screens, put "needs you" and agents above the issue list (same order for keyboard and screen readers).
-const narrow = matchMedia('(max-width: 760px)');
-function placeNow() {
-  const focused = document.activeElement;
-  if (narrow.matches) document.querySelector('main').prepend($('now'));
-  else document.querySelector('aside').prepend($('now'));
-  if ($('now').contains(focused)) focused.focus({ preventScroll: true });
-}
-narrow.addEventListener('change', placeNow);
-placeNow();
+setUpHeader();
 setInterval(refreshDay, 30_000);
-connection('offline', t.connecting);
+connection('connecting', t.connecting);
 
 const events = new EventSource(`/events?repo=${REPO}`);
 events.addEventListener('open', () => {

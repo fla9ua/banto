@@ -63,7 +63,7 @@ export function renderGraph(plan) {
     const content = JSON.stringify(v.issue);
     if (button.content !== content) {
       button.replaceChildren(...(v.id === GROUP
-        ? [el('span', 'top', mark('done', t.doneCount(v.issue.group), 's-done')), el('span', 'muted name', t.openGroup)]
+        ? [el('span', 'top', mark('done', t.doneCount(v.issue.group), 'status s-done')), el('span', 'muted name', t.openGroup)]
         : cardContent(v.issue)));
       button.content = content;
     }

@@ -35,7 +35,9 @@ export function icon(name) {
   return node;
 }
 export const mark = (name, text, cls) => el('span', `mark ${cls}`, icon(name), text);
-export const statusMark = (s) => mark(s, t.status[s], `s-${s}`);
+export const statusMark = (s) => mark(s, t.status[s], `status s-${s}`);
+// A button moved into the menu cannot take focus while the menu is closed: the menu's button does.
+export const focusBack = (id) => $($(id).closest('#menu') ? 'moreOpen' : id).focus({ preventScroll: true });
 export const ciMark = (ci) => mark(CI[ci][0], t.ci[ci], CI[ci][1]);
 export const refs = (ids) => t.join(ids.map((n) => `#${n}`));
 

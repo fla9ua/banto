@@ -1,5 +1,5 @@
 // The key for writing, and the settings dialog.
-import { REPO, $, el, icon, swap } from './base.js';
+import { REPO, $, el, icon, swap, focusBack } from './base.js';
 import { t, LANG } from './language.js';
 import { state, render } from './main.js';
 import { PRODUCT } from './product.js';
@@ -184,7 +184,7 @@ export function setUpSettings() {
   $('settingsClose').prepend(icon('close'));
   $('settingsOpen').addEventListener('click', openSettings);
   $('settingsClose').addEventListener('click', () => $('settings').close());
-  $('settings').addEventListener('close', () => $('settingsOpen').focus({ preventScroll: true }));
+  $('settings').addEventListener('close', () => focusBack('settingsOpen'));
   for (const id of ['scopeAll', 'scopeRepo']) $(id).addEventListener('change', () => { $('settingsStatus').textContent = ''; drawSettings(); });
   window.addEventListener('hashchange', useLink);
   useLink();

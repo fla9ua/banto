@@ -10,28 +10,29 @@
 </head>
 <body>
 <header>
+  <svg class="logo" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke-width="1.2"><path d="M2.45 8 6.83 3.62M9.17 3.62 13.55 8 9.17 12.38M6.83 12.38 2.45 8"/><circle cx="8" cy="2.45" r="1.65"/><circle cx="8" cy="13.55" r="1.65"/></g><circle class="dot" cx="2.45" cy="8" r="2.25"/><circle cx="13.55" cy="8" r="2.25" fill="#ff7119"/></svg>
   <div class="title">
     <h1 id="repo">{{product}}</h1>
     <p id="roadmap" class="muted"></p>
     <p id="repoPicker" hidden><label><span data-i18n="repository"></span> <select id="repoSelect"></select></label></p>
   </div>
+  <button type="button" id="need" hidden></button>
   <div class="progress">
-    <p><span data-i18n="progress"></span><span id="progressText" class="num"></span></p>
+    <p><span class="sr" data-i18n="progress"></span><span id="progressText" class="num"></span></p>
     <div class="track" id="track" role="progressbar" data-i18n-label="progress" aria-valuemin="0"><div class="fill" id="fill"></div></div>
   </div>
   <ul id="counts" data-i18n-label="counts"></ul>
-  <div class="meta muted">
-    <div class="tools">
-      <button type="button" class="btn" id="summaryOpen" aria-haspopup="dialog" disabled></button>
-      <button type="button" class="btn" id="shareOpen" aria-haspopup="dialog" disabled></button>
-      <button type="button" class="btn" id="settingsOpen" aria-haspopup="dialog"></button>
+  <span id="conn" class="sr" role="status"></span>
+  <div class="tools">
+    <button type="button" class="btn" id="summaryOpen" aria-haspopup="dialog" disabled></button>
+    <button type="button" class="btn" id="shareOpen" aria-haspopup="dialog" disabled></button>
+    <button type="button" class="btn" id="settingsOpen" aria-haspopup="dialog"></button>
+    <button type="button" class="btn" id="moreOpen" popovertarget="menu" data-i18n-label="more"></button>
+    <div id="menu" popover>
       <button type="button" class="btn" id="notify" hidden></button>
       <label><span data-i18n="language"></span> <select id="lang"></select></label>
-    </div>
-    <div class="states">
       <a class="btn" id="productLink" href="{{productUrl}}" target="_blank" rel="noopener noreferrer"></a>
-      <span id="conn" role="status"></span>
-      <span class="num"><span data-i18n="checked"></span> <span id="checked">-</span></span>
+      <p class="muted num"><span data-i18n="checked"></span> <span id="checked">-</span></p>
     </div>
   </div>
 </header>

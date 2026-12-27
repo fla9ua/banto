@@ -4,6 +4,7 @@ import { said, drawRecords } from './detail.js';
 import { workParts, split, time, compact } from './format.js';
 import { showDone, cardButton, cardContent } from './graph.js';
 import { t } from './language.js';
+import { renderNeed } from './header.js';
 import { face } from './layout.js';
 import { state } from './main.js';
 import { drafts, asksOwner, openQuestion, mount, replyNode } from './reply.js';
@@ -86,15 +87,18 @@ export function renderSide() {
       const r = talking.get(i.n);
       const reply = asksOwner(i.n) || writing(i.n) || !!drafts.get(i.n)?.note;
       const past = decided.get(i.n) ?? null;
-      if (i.review && !r) return { n: i.n, title: i.title, summary: i.review.look, pr: i.pr.n, url: i.pr.url, reply, past, waits: true };
+      // Once answered, it waits for Claude, not for the owner.
+      const mine = asking(i) && r?.state !== 'answered';
+      if (i.review && !r) return { mine, n: i.n, title: i.title, summary: i.review.look, pr: i.pr.n, url: i.pr.url, reply, past, waits: true };
       // An open question is laid out by the box below it.
       const summary = openQuestion(i.n) ? null : r?.question;
-      return { n: i.n, title: i.title, state: r?.state, summary, reply, past, todo: r ? null : i.todo, waits: asking(i) };
+      return { n: i.n, mine, title: i.title, state: r?.state, summary, reply, past, todo: r ? null : i.todo, waits: asking(i) };
     })
     // What still waits for the owner comes first.
     .sort((a, b) => b.waits - a.waits);
   keyed($('owner'), owner, (i) => i.n, () => el('li', '', cardButton('link'), el('div'), el('div')), (li, i) => {
     const [button, more, slot] = li.children;
+    li.toggleAttribute('data-mine', i.mine);
     button.dataset.n = i.n;
     fill(button, el('span', 'mark s-owner', icon('owner'), `#${i.n}`), ' ', el('span', 'name', i.title));
     const review = i.pr && external(i.url, t.reviewLink(i.pr));
@@ -115,6 +119,7 @@ export function renderSide() {
   $('noOwner').textContent = emptyText(state.loaded, t.noOwner, t.ownerReading, t.ownerNotRead);
   $('noOwner').hidden = owner.some((i) => i.waits);
   $('ownerBox').toggleAttribute('data-any', owner.length > 0);
+  renderNeed(owner.filter((i) => i.mine).length);
 
   $('next').hidden = !state.next.length;
   keyed($('nextList'), state.next, (line) => JSON.stringify(line), () => el('li'), (li, { kind, ids = [], then }) => {

@@ -4,6 +4,7 @@ What changes for people who use Banto. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- The top of the dashboard is one calmer row, with a **Needs you** button that takes you to what waits on you. Notifications, language, the star link and the last GitHub check are in a new **⋯** menu (with Share and Settings on a narrow screen), and the connection is shown only when it is lost. Status colors are pale labels, and only an issue that needs you keeps a colored border.
 - While the dashboard is loading, it says what it is reading instead of that there is nothing, and says so when it takes long. With no issues, or with everything done, it says what to do next and offers requests to copy.
 - A new logo: the plugin icon, the README and the dashboard's browser tab.
 - The dashboard no longer stays on "Loading from GitHub" or another old screen after loading has finished: it catches up by itself within about 15 seconds.
