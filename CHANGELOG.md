@@ -4,6 +4,8 @@ What changes for people who use Banto. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- More space between the two rows of buttons at the top right of the dashboard.
+
 ## 0.0.1 - 2026-12-27
 
 First public version.
