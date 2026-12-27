@@ -4,6 +4,8 @@ What changes for people who use Banto. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+## 0.0.5 - 2026-12-27
+
 - The top of the dashboard is one calmer row, with a **Needs you** button that takes you to what waits on you. Notifications, language, the star link and the last GitHub check are in a new **⋯** menu (with Share and Settings on a narrow screen), and the connection is shown only when it is lost. Status colors are pale labels, and only an issue that needs you keeps a colored border.
 - You can choose how many agents work at the same time: any number from 1 up (4 to start with), for all repositories or one, on the settings screen or by asking Claude. More agents reach usage limits sooner.
 - While the dashboard is loading, it says what it is reading instead of that there is nothing, and says so when it takes long. With no issues, or with everything done, it says what to do next and offers requests to copy.
