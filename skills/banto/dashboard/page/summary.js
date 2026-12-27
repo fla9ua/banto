@@ -9,6 +9,7 @@ import { drawStory } from './story.js';
 // The server counts only when asked, so the numbers are those of the moment the dialog opened.
 let summaryTurn = 0;
 let jumping = false;
+let opener = null; // the button that gets the focus back
 let shown = null;
 
 const tile = (label, value, note, full) => {
@@ -126,7 +127,7 @@ function topIssues(top) {
     b.addEventListener('click', () => {
       jumping = true;
       $('summary').close();
-      select(i.n, $('summaryOpen'));
+      select(i.n, opener);
     });
     return el('li', '', b);
   }))];
@@ -201,8 +202,9 @@ async function load(turn) {
   }
 }
 
-function openSummary() {
+export function openSummary(from) {
   if (!state?.ready) return;
+  opener = from;
   const turn = ++summaryTurn;
   jumping = false;
   shown = null;
@@ -217,7 +219,7 @@ export function setUpSummary() {
   const dialog = $('summary');
   $('summaryOpen').append(icon('summary'), t.summary);
   $('summaryClose').prepend(icon('close'));
-  $('summaryOpen').addEventListener('click', openSummary);
+  $('summaryOpen').addEventListener('click', () => openSummary($('summaryOpen')));
   $('summaryClose').addEventListener('click', () => dialog.close());
   // A click outside closes it: one that both starts and ends on the backdrop, not a drag from inside.
   const outside = (e) => {
@@ -227,5 +229,5 @@ export function setUpSummary() {
   let startedOutside = false;
   dialog.addEventListener('pointerdown', (e) => { startedOutside = outside(e); });
   dialog.addEventListener('click', (e) => { if (startedOutside && outside(e)) dialog.close(); });
-  dialog.addEventListener('close', () => { if (!jumping) $('summaryOpen').focus({ preventScroll: true }); });
+  dialog.addEventListener('close', () => { if (!jumping) opener.focus({ preventScroll: true }); });
 }

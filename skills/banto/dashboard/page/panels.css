@@ -136,7 +136,26 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
 #settings .waiting p { flex: 1 1 220px; min-width: 0; margin: 0; }
 .setting .waiting .icon { margin-right: 6px; vertical-align: text-bottom; }
 
+/* The middle of the page while there is no graph to read. */
+#start { max-width: 500px; margin: 0 auto; padding: 14vh 0 16px; overflow-wrap: anywhere; }
+#start[data-screen="work"], #start[data-screen="noData"] { display: none; }
+/* Done issues are shown below, so the block stays close to the top. */
+#start.above { padding-top: 0; }
+#start h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+#start p { margin: 6px 0 0; }
+#start p:empty { margin: 0; }
+#startHead .icon { color: var(--working); animation: spin 1.2s linear infinite; }
+#start:not([data-screen="loading"], [data-screen="slow"]) #startHead .icon { display: none; }
+@keyframes spin { to { transform: rotate(1turn); } }
+#startActions { margin-top: 12px; }
+#startActions .btn { min-height: 30px; }
+#startAsk { margin-top: 18px; }
+#examples li { display: flex; gap: 8px; align-items: center; margin-top: 8px; padding: 8px 10px; background: var(--sunken); border-radius: 6px; }
+#examples code { flex: 1; min-width: 0; font-size: 12px; }
+#examples .btn { flex: none; min-height: 30px; }
+
 @media (max-width: 760px) {
+  #start { padding-top: 8px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* The name and the switch share a line, and the description gets the whole width. */
   .setting > div:first-child { display: contents; }

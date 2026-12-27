@@ -4,6 +4,7 @@ What changes for people who use Banto. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+- While the dashboard is loading, it says what it is reading instead of that there is nothing, and says so when it takes long. With no issues, or with everything done, it says what to do next and offers requests to copy.
 - A new logo: the plugin icon, the README and the dashboard's browser tab.
 - The dashboard no longer stays on "Loading from GitHub" or another old screen after loading has finished: it catches up by itself within about 15 seconds.
 
