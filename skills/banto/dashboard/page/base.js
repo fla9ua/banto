@@ -60,12 +60,13 @@ export function external(url, text) {
 
 // Rebuild only elements whose content (sig) changed, and move only what must move.
 export function keyed(parent, items, key, create, update) {
-  const old = parent.keyed ?? new Map();
+  const old = parent.keyed ??= new Map();
   const next = new Map();
   items.forEach((item, i) => {
     const k = key(item);
     const isNew = !old.has(k);
     const node = old.get(k) ?? create(item);
+    old.set(k, node); // known even if drawing stops below, so that the next time does not add it twice
     const sig = JSON.stringify(item);
     if (node.sig !== sig) {
       update(node, item, isNew);

@@ -77,8 +77,9 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
     const collector = createCollector({ ...options, repo: path, readAgents, readMain, store, saves, countsMain, readsComments, showsLimits });
     const viewers = new Set();
     let last = null;
+    let rev = ''; // names what `last` holds, so that a page can tell whether it shows it
     const list = () => targets.map((t) => t.collector.name());
-    const message = (json) => JSON.stringify({ ...JSON.parse(json), repos: list(), repoId: id, githubAt: collector.githubAt() });
+    const message = (json) => JSON.stringify({ ...JSON.parse(json), repos: list(), repoId: id, rev, githubAt: collector.githubAt() });
     function publish() {
       // The stamp tells an open settings screen that something else has changed the file.
       const json = JSON.stringify({
@@ -89,6 +90,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       });
       if (json === last) return;
       last = json;
+      rev = createHash('sha256').update(json).digest('hex').slice(0, 16);
       const data = message(json);
       for (const res of viewers) send(res, 'state', data);
     }
@@ -116,12 +118,14 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
         }
       });
     }
+    // The state for a page that shows another one, or null when it shows the latest.
+    const missed = (shown) => (last && shown !== rev ? message(last) : null);
     // Records are deleted after a while, so they are saved even when nobody is looking.
     async function collect() {
       await collector.identify();
       await collector.refreshLocal(Infinity);
     }
-    return { collector, watch, collect, wanted, publish };
+    return { collector, watch, missed, collect, wanted, publish };
   });
 
   // The settings come before what the collector knows. A repository not yet known could be one that has it off.
@@ -181,7 +185,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       const pageKey = redeemed(body.ticket, req.socket.localPort);
       return pageKey ? json(200, { key: pageKey }) : json(403, { error: 'locked' });
     }
-    if (!['/events', '/history', '/settings', '/totals', '/answer'].includes(path)) return reply(404, 'text/plain', 'not found');
+    if (!['/events', '/state', '/history', '/settings', '/totals', '/answer'].includes(path)) return reply(404, 'text/plain', 'not found');
     const params = new URLSearchParams(query);
     const id = params.get('repo') ?? '0';
     const target = /^\d+$/.test(id) ? targets[Number(id)] : undefined;
@@ -209,6 +213,10 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       if (refused) return json(refused[0], { error: refused[1] });
       const result = await sendAnswer(body, target);
       return result.error ? json(STATUS[result.error] ?? 502, { error: result.error }) : json(200, result);
+    }
+    if (path === '/state') {
+      const state = target.missed(params.get('rev'));
+      return state ? reply(200, 'application/json', state) : res.writeHead(204, headers).end();
     }
     if (path === '/history') return reply(200, 'application/json', JSON.stringify(target.collector.history(Number(params.get('n')), params.get('kind'))));
 
