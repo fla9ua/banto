@@ -7,8 +7,8 @@ Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用�
 名前は「番頭」から取りました。店を回し、仕事を割り振り、大事な判断だけを主人にたずねる役です。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-ja-dark.png">
-  <img alt="作りもののデータを表示したBantoのダッシュボード。Issueの依存グラフ、動いている担当、最近の動きが並ぶ" src="docs/images/dashboard-ja-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/dashboard-ja-dark.png">
+  <img alt="作りもののデータを表示したBantoのダッシュボード。Issueの依存グラフ、動いている担当、最近の動きが並ぶ" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/dashboard-ja-light.png">
 </picture>
 
 ## 画面で分かること
@@ -17,12 +17,12 @@ Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用�
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/issue-card-ja-dark.png">
-  <img width="440" alt="5番のIssueを選んだ依存グラフ" src="docs/images/issue-card-ja-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-card-ja-dark.png">
+  <img width="440" alt="5番のIssueを選んだ依存グラフ" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-card-ja-light.png">
 </picture>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/issue-detail-ja-dark.png">
-  <img width="312" alt="5番のIssueの詳細。完了条件5件中4件、33分、推定コスト1.15ドル、動いている担当、CI、完了条件の一覧" src="docs/images/issue-detail-ja-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-detail-ja-dark.png">
+  <img width="312" alt="5番のIssueの詳細。完了条件5件中4件、33分、推定コスト1.15ドル、動いている担当、CI、完了条件の一覧" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-detail-ja-light.png">
 </picture>
 </p>
 
@@ -30,8 +30,8 @@ Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用�
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/issue-history-ja-dark.png">
-  <img width="312" alt="5番のIssueの作業履歴と終了時刻。テストの成功、Pull Requestの作成、実行中のCI待ち" src="docs/images/issue-history-ja-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-history-ja-dark.png">
+  <img width="312" alt="5番のIssueの作業履歴と終了時刻。テストの成功、Pull Requestの作成、実行中のCI待ち" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-history-ja-light.png">
 </picture>
 </p>
 
@@ -39,8 +39,8 @@ Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用�
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cost-ja-dark.png">
-  <img width="312" alt="担当とPM本体の推定コストと所要時間、合計の金額" src="docs/images/cost-ja-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/cost-ja-dark.png">
+  <img width="312" alt="担当とPM本体の推定コストと所要時間、合計の金額" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/cost-ja-light.png">
 </picture>
 </p>
 
@@ -52,8 +52,8 @@ Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用�
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/summary-ja-dark.png">
-  <img width="440" alt="架空のデータでのまとめ。できたこと、決まったこと、残っていること、その後に完了したIssue、累計、トークンの種類別の金額、日ごとの完了数と金額、コストの大きいIssue" src="docs/images/summary-ja-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/summary-ja-dark.png">
+  <img width="440" alt="架空のデータでのまとめ。できたこと、決まったこと、残っていること、その後に完了したIssue、累計、トークンの種類別の金額、日ごとの完了数と金額、コストの大きいIssue" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/summary-ja-light.png">
 </picture>
 </p>
 
@@ -130,8 +130,8 @@ Claudeはプロジェクトを読み、Issueと依存関係を作り、ダッシ
 ダッシュボードの「設定」で、Bantoのどの機能を使うかを選べます。すべてのリポジトリに効かせるか、表示中のリポジトリだけにするかも選べます。初めて使うときは、この画面を開くリンクをClaudeが渡します。最初の値のままで使えるので、選ぶのを待たずに作業は進みます。「このリポジトリではworktreeを使わないで」のように、Claudeに頼んでも変えられます。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-ja-dark.png">
-  <img width="440" alt="設定画面。設定ごとに短い説明と切り替えスイッチが並ぶ。1つは利用者の確認待ち。下に独自ルールが出ている" src="docs/images/settings-ja-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/settings-ja-dark.png">
+  <img width="440" alt="設定画面。設定ごとに短い説明と切り替えスイッチが並ぶ。1つは利用者の確認待ち。下に独自ルールが出ている" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/settings-ja-light.png">
 </picture>
 
 | 設定 | `settings.mjs` での名前 | 最初の値 | いつから効くか |
@@ -198,8 +198,8 @@ Claudeはプロジェクトを読み、Issueと依存関係を作り、ダッシ
 判断が要るとき、ClaudeはIssueのコメントで、番号付きの選択肢とおすすめを添えて質問します。新しいコメントで答えてください(`1` だけでもかまいません)。Claudeは、受け取った答え、決めた方針、次にすることを返信して、作業を続けます。聞かれていなくても、開いているIssueやPull Requestにコメントすれば拾います。ただし、Bantoがそのリポジトリで最初に書き込むより前のコメントは対象外です。ダッシュボードの「判断の記録」とIssueの詳細には、質問、あなたの答え、決めた方針を1行ずつにまとめて出します。全文は、リンク先のGitHubで読めます。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/decisions-ja-dark.png">
-  <img width="312" alt="判断の記録。確認中の回答、回答待ちの質問、方針決定が数行ずつ並ぶ" src="docs/images/decisions-ja-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/decisions-ja-dark.png">
+  <img width="312" alt="判断の記録。確認中の回答、回答待ちの質問、方針決定が数行ずつ並ぶ" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/decisions-ja-light.png">
 </picture>
 
 ### ダッシュボードから答える
@@ -207,8 +207,8 @@ Claudeはプロジェクトを読み、Issueと依存関係を作り、ダッシ
 「あなたの判断待ち」の質問には、背景、選ぶとどうなるか、おすすめとその理由、いつまでに必要かが付きます。質問のないIssueには、あなたに残っている作業が出ます。Claudeが決めた方針は、1日ここに残ります。選択肢を押すと入力欄に入ります。必要なら一言足して、**コメントを送る**を押します。番号付きの選択肢がない質問には入力欄だけが出ます。開いているIssueの詳細からは、聞かれていなくても一言送れます。ダッシュボードは `gh` で、あなた自身のコメントとしてIssue(Pull Requestで聞かれた場合はそのPull Request)に投稿し、ClaudeはGitHubで書いた場合と同じように受け取ります。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-ja-dark.png">
-  <img width="312" alt="あなたの判断待ち。背景、選択肢ごとの結果、おすすめと理由、期限が付いた質問と、入力欄に入った選択肢、投稿先と名義、送るボタン" src="docs/images/answer-ja-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/answer-ja-dark.png">
+  <img width="312" alt="あなたの判断待ち。背景、選択肢ごとの結果、おすすめと理由、期限が付いた質問と、入力欄に入った選択肢、投稿先と名義、送るボタン" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/answer-ja-light.png">
 </picture>
 
 - **ダッシュボードがGitHubに書き込むのは、このコメントだけです。** あなたがボタンを押したときに限ります。Issueの変更、マージ、ラベル付けはできません。Bantoはトークンを読みません。
@@ -261,7 +261,7 @@ URL(`http://127.0.0.1:4777/`、使われていれば次の空きポート)が表
 
 すべて選んだ場合の画像の例:
 
-![共有画像の例。11件中3件完了、作業中の担当の数、所要時間、推定コスト、Issueの題名2件](docs/images/share-picture-ja.png)
+![共有画像の例。11件中3件完了、作業中の担当の数、所要時間、推定コスト、Issueの題名2件](https://raw.githubusercontent.com/fla9ua/banto/readme-images/share-picture-ja.png)
 
 Bantoが役に立ったら、GitHubのStarや、進み具合の画像の共有をしてもらえるとうれしいです。
 

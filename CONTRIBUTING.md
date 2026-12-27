@@ -24,6 +24,20 @@ If you have Claude Code, also run `claude plugin validate --strict skills`. CI r
 
 Pull requests are squashed into one commit that takes the pull request's title.
 
+## README pictures (maintainer)
+
+The pictures are on the branch `readme-images`, not on main, because installing the plugin copies everything on main. Do not delete that branch. To replace them, take new ones with `docs/screenshots.mjs`, look at them, and add a commit to the branch:
+
+```sh
+git fetch origin readme-images
+git worktree add --detach ../banto-images origin/readme-images
+cp docs/images/*.png ../banto-images/
+git -C ../banto-images add -A
+git -C ../banto-images commit -m "Retake the pictures"
+git -C ../banto-images push origin HEAD:readme-images
+git worktree remove ../banto-images
+```
+
 ## Releases (maintainer)
 
 A change on main reaches nobody until the version goes up: Claude Code offers an update only when `version` in `.claude-plugin/plugin.json` changes.
