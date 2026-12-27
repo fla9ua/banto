@@ -41,7 +41,7 @@ h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { text-decoration: underline; }
 a.btn { color: inherit; text-decoration: none; }
 #productLink { padding-block: 1px; }
-.meta { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; font-size: 12px; }
+.meta { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; min-width: 0; font-size: 12px; }
 .meta > div { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: 100%; }
 .meta .states { gap: 4px 12px; }
 .tools .btn, .tools select { min-height: 30px; }
