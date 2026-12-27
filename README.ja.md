@@ -11,7 +11,7 @@
 
 頼めば、ClaudeがIssueに分け、並列で実装し、レビューしてマージまで進めます。
 
-<a href="https://github.com/fla9ua/banto/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/fla9ua/banto/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/fla9ua/banto/releases"><img alt="最新の版" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffla9ua%2Fbanto%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&prefix=v&label=release&color=00265a"></a> <a href="#必要なもの"><img alt="Node.js 22.18+ | 24.2+" src="https://img.shields.io/badge/node-22.18%2B%20%7C%2024.2%2B-00265a"></a> <a href="LICENSE"><img alt="ライセンス: MIT" src="https://img.shields.io/badge/license-MIT-00265a"></a>
+<a href="https://github.com/fla9ua/banto/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/fla9ua/banto/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/fla9ua/banto/releases"><img alt="最新の版" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffla9ua%2Fbanto%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&prefix=v&label=release&color=00265a"></a> <a href="#必要なもの"><img alt="Node.js 22.18+ | 24.2+" src="https://img.shields.io/badge/node-22.18%2B%20%7C%2024.2%2B-00265a"></a> <a href="LICENSE"><img alt="ライセンス: MIT" src="https://img.shields.io/badge/license-MIT-00265a"></a> <a href="https://github.com/sponsors/fla9ua"><img alt="スポンサーになる" src="https://img.shields.io/badge/sponsor-%E2%99%A5-00265a?logo=githubsponsors"></a>
 
 <a href="#必要なもの">必要なもの</a> · <a href="#入れ方">入れ方</a> · <a href="#使い方">使い方</a> · <a href="#設定">設定</a> · <a href="#読むものと送るもの">読むものと送るもの</a> · <a href="#困ったとき">困ったとき</a>
 
