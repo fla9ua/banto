@@ -312,7 +312,7 @@ An example with every choice turned on:
 
 ![A shared picture: 3 of 11 issues done, agents working, time spent, estimated cost and two issue titles](https://raw.githubusercontent.com/fla9ua/banto/readme-images/share-picture-en.png)
 
-If Banto helps you, a star on GitHub (the link is in the **⋯** menu) or a shared progress picture helps other people find it.
+If Banto helps you, a star on GitHub (the link is in the **⋯** menu) or a shared progress picture helps other people find it. You can also support its development on [GitHub Sponsors](https://github.com/sponsors/fla9ua).
 
 ## What it reads and sends
 

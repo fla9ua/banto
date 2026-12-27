@@ -312,7 +312,7 @@ URL(`http://127.0.0.1:4777/`、使われていれば次の空きポート)が表
 
 ![共有画像の例。11件中3件完了、作業中の担当の数、所要時間、推定コスト、Issueの題名2件](https://raw.githubusercontent.com/fla9ua/banto/readme-images/share-picture-ja.png)
 
-Bantoが役に立ったら、GitHubのStar(リンクは **⋯** メニュー内)や、進み具合の画像の共有をしてもらえるとうれしいです。
+Bantoが役に立ったら、GitHubのStar(リンクは **⋯** メニュー内)や、進み具合の画像の共有をしてもらえるとうれしいです。[GitHub Sponsors](https://github.com/sponsors/fla9ua)で開発を支援することもできます。
 
 ## 読むものと送るもの
 
