@@ -3,6 +3,7 @@
 // The dashboard's settings screen and Claude (this command) change the same file.
 //   node settings.mjs show                                  what is in effect here, and what to do about it
 //   node settings.mjs set KEY on|off|same [--here]          for all repositories, or only this one (same: follow the others)
+//                                                         max_agents takes a whole number instead of on|off
 //   node settings.mjs accept|keep KEY [--here]              the user's answer about a change that waits for it
 //   node settings.mjs first-merge-approved                  the user has agreed to the first push and merge here
 // Run it inside the repository, or add --repo OWNER/NAME.
@@ -19,8 +20,9 @@ import { runGh } from './gh.mjs';
 //   from   when a change takes effect: now, issue (from the next issue) or merge (at the next push or merge)
 //   safe   only for a setting that protects the user: the safe value. Leaving it waits until the user has agreed in the session
 //   needs  another setting it does nothing without
+//   min    the smallest whole number it can be, for a setting that is a number; one without is on or off
 //   guide  a file in references/ that Claude reads before acting on it (while it is on)
-//   claude what Claude is told by "show" for each value; words is what the screen says, with a note under a value if needed
+//   claude what Claude is told by "show" for each value (a number's: a function of what counts and what was chosen); words is what the screen says, with a note under a value if needed
 // Then read it with value(key, repoId) where the dashboard needs it, and list it in the README.
 export const SETTINGS = [
   {
@@ -33,6 +35,16 @@ export const SETTINGS = [
       en: { name: 'Work in parallel with worktrees', about: 'Several issues move at once, each in its own working tree. Off: one at a time, in yours.' },
       // ja:start
       ja: { name: 'worktreeで並列に作業する', about: 'Issueごとに作業ツリーを分けて、同時に作業します。オフにすると1件ずつ進めます。' },
+      // ja:end
+    },
+  },
+  {
+    key: 'max_agents', group: 'work', from: 'issue', start: 4, min: 1,
+    claude: ({ value, by }, chosen) => `Run at most ${value} subagent${value === 1 ? '' : 's'} at a time${by ? ` because ${by} is ${by === 'worktrees' ? 'off' : 'on'} (chosen: ${chosen})` : ''}. Stop none that is running to get there: start no new one until fewer are running.`,
+    words: {
+      en: { name: 'Agents at the same time', about: 'More agents finish sooner, but reach usage limits sooner and use more of your computer.' },
+      // ja:start
+      ja: { name: '同時に動かす担当の上限', about: '増やすと早く終わりますが、利用上限に早く達しやすくなり、コンピュータの負荷も増えます。' },
       // ja:end
     },
   },
@@ -78,8 +90,8 @@ export const SETTINGS = [
   {
     key: 'low_usage', group: 'work', from: 'issue', start: false,
     claude: {
-      on: 'Use less: run at most 2 subagents at a time; use sonnet for every one of them and never opus or a costlier model, also for hard issues and after failed rounds; keep your review to the essentials (the acceptance criteria, the key parts of the diff, screenshots only where the look changed). Never skip tests or CI.',
-      off: 'Choose how many subagents, which models and how much to check as the procedure says.',
+      on: 'Use less: run at most 2 subagents at a time (fewer if max_agents says so); use sonnet for every one of them and never opus or a costlier model, also for hard issues and after failed rounds; keep your review to the essentials (the acceptance criteria, the key parts of the diff, screenshots only where the look changed). Never skip tests or CI.',
+      off: 'Choose which models and how much to check as the procedure says, and how many subagents as max_agents says.',
     },
     words: {
       en: { name: 'Use less', about: 'At most 2 agents at a time, no Opus, and only the key checks. Tests and CI still run.' },
@@ -181,12 +193,20 @@ export function parseSettings(text) {
 }
 
 const scopeOf = (data, repoId) => (repoId ? (Object.hasOwn(data.repos ?? {}, repoId) ? data.repos[repoId] : null) : data.all) ?? {};
-// A value of another kind counts as not set.
-const ownValue = (scope, key) => (Object.hasOwn(scope.values ?? {}, key) && typeof scope.values[key] === 'boolean' ? scope.values[key] : null);
+const fits = ({ min }, value) => (min === undefined ? typeof value === 'boolean' : Number.isSafeInteger(value) && value >= min);
+const mustBe = ({ key, min }) => problemOf('invalid', `The value of ${key} must be ${min === undefined ? 'on or off' : `a whole number, ${min} or more`} (or, for one repository, same)`);
+// A value of another kind, or a number too small or not whole, counts as not set.
+const ownValue = (scope, key) => (Object.hasOwn(scope.values ?? {}, key) && fits(rowOf(key), scope.values[key]) ? scope.values[key] : null);
 const waits = (scope, key) => Object.hasOwn(scope.pending ?? {}, key);
 
 // Whether a setting is on but does nothing, because the one it needs is off.
 const idle = (needs, on, valueOf) => !!needs && on && !valueOf(needs);
+
+// How many agents may run at once: the number chosen, or fewer while another setting (by) says so.
+export function agentsAtOnce(chosen, worktrees, lowUsage) {
+  const most = !worktrees ? 1 : lowUsage ? 2 : Infinity;
+  return chosen > most ? { value: most, by: worktrees ? 'low_usage' : 'worktrees' } : { value: chosen, by: null };
+}
 
 // The value in effect and where it comes from: repo, all or start.
 export function effective(data, key, repoId = null) {
@@ -214,8 +234,9 @@ function put(scope, key, value) {
 // Changes data in place. value null means "same as all repositories". Whatever takes the safe value away only waits
 // for the user's word (accept), however it is done; everything else applies at once.
 export function change(data, { key, value, repo = null }) {
-  const { safe } = rowOf(key);
-  if (typeof value !== 'boolean' && !(value === null && repo)) throw problemOf('invalid', 'The value must be on or off (or, for one repository, same)');
+  const row = rowOf(key);
+  const { safe } = row;
+  if (!fits(row, value) && !(value === null && repo)) throw mustBe(row);
   const before = effective(data, key, repo?.id).value;
   const after = value ?? effective(data, key).value;
   const scope = scopeFor(data, repo);
@@ -239,8 +260,10 @@ export function viewOf(data, repoId = null, fixed = {}) {
   const all = scopeOf(data, null);
   const mine = scopeOf(data, repoId ?? '');
   const now = (key) => (typeof fixed[key] === 'boolean' ? { value: fixed[key], from: 'launch' } : effective(data, key, repoId));
-  return SETTINGS.map(({ key, group, from, words, needs }) => ({
+  return SETTINGS.map(({ key, group, from, words, needs, min }) => ({
     key, group, from, words,
+    min: min ?? null,
+    atOnce: key === 'max_agents' ? agentsAtOnce(now(key).value, now('worktrees').value, now('low_usage').value) : null,
     needs: needs ?? null,
     idle: idle(needs, now(key).value, (k) => now(k).value),
     all: { value: effective(data, key).value, waiting: waits(all, key) },
@@ -342,6 +365,10 @@ export function report({ data, problem, exists }, repo, fixed = {}) {
   if (!repo) lines.push('GitHub did not say which repository this is, so settings for this repository only are not seen, and settings that protect the user stay on their safe value.');
   for (const s of viewOf(data, repo?.id, fixed)) {
     const row = rowOf(s.key);
+    if (s.min !== null) {
+      lines.push(`- ${s.key}: ${s.effective.value} (${FROM[s.effective.from]}). ${row.claude(s.atOnce, s.effective.value)}`);
+      continue;
+    }
     // Off as it starts, and on in no repository: then nothing can have been missed.
     const plain = s.effective.from === 'start' && !Object.values(data.repos ?? {}).some((scope) => ownValue(scope, s.key) === row.safe);
     const unsure = !repo && row.safe !== undefined && s.effective.value !== row.safe && !plain;
@@ -369,10 +396,13 @@ export function report({ data, problem, exists }, repo, fixed = {}) {
 export const fixedByEnv = (env = process.env) => (env.BANTO_NO_SAVE ? { save_numbers: false } : {});
 
 export async function command(argv, { settings = openSettings(homeOf()), run = runGh, env = process.env, now = Date.now } = {}) {
+  // parseArgs would take "-3" for an option.
+  const negative = argv.find((a) => /^-[\d.]/.test(a));
+  if (negative) throw problemOf('invalid', `${negative} cannot be set: give a whole number, 1 or more`);
   const { values, positionals: [name, key, word, ...rest] } = util.parseArgs({
     args: argv, allowPositionals: true, options: { here: { type: 'boolean' }, repo: { type: 'string' } },
   });
-  const wrong = () => problemOf('invalid', `Usage: settings.mjs show | set KEY on|off|same [--here] | accept|keep KEY [--here] | first-merge-approved\nKEY: ${SETTINGS.map((s) => s.key).join(', ')}`);
+  const wrong = () => problemOf('invalid', `Usage: settings.mjs show | set KEY on|off|same [--here] | accept|keep KEY [--here] | first-merge-approved\nKEY: ${SETTINGS.map((s) => s.key).join(', ')}\n${SETTINGS.filter((s) => s.min !== undefined).map((s) => `${s.key} takes a whole number instead of on|off, ${s.min} or more`).join('\n')}`);
   const counts = { show: 1, set: 3, accept: 2, keep: 2, 'first-merge-approved': 1 };
   if (!Object.hasOwn(counts, name ?? '') || [name, key, word, ...rest].filter((v) => v !== undefined).length !== counts[name]) throw wrong();
   const repo = await run(['repo', 'view', ...(values.repo ? [values.repo] : []), '--json', 'id,nameWithOwner'])
@@ -380,7 +410,8 @@ export async function command(argv, { settings = openSettings(homeOf()), run = r
   if ((values.here || name === 'first-merge-approved') && !repo) throw problemOf('repo', 'GitHub did not say which repository this is. Run it inside the repository, or add --repo OWNER/NAME');
   const where = values.here ? repo : null;
   if (name === 'set') {
-    const value = { on: true, off: false, same: null }[word];
+    // Only plain digits make a number: "1e2", "2.0" and "" are not one.
+    const value = word === 'same' ? null : rowOf(key).min === undefined ? { on: true, off: false }[word] : /^\d+$/.test(word) ? Number(word) : NaN;
     if (value === undefined) throw wrong();
     settings.update((data) => change(data, { key, value, repo: where }));
   } else if (name === 'accept' || name === 'keep') {

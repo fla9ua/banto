@@ -88,7 +88,7 @@ select { font: inherit; color: var(--text); background: var(--surface); border: 
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr); }
 @media (max-width: 1360px) { main { grid-template-columns: minmax(0, 1fr) 312px; } }
 #graphPane { grid-area: 1 / 1; overflow: auto; padding: 16px 20px; scroll-padding-top: 40px; }
-aside { grid-area: 1 / 2; overflow: auto; background: var(--surface); border-left: 1px solid var(--line); }
+aside { position: relative; grid-area: 1 / 2; overflow: auto; background: var(--surface); border-left: 1px solid var(--line); }
 aside section, #now section { padding: 14px 16px; border-bottom: 1px solid var(--line); }
 aside h2, #now h2 { margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
 .rows li + li { border-top: 1px solid var(--line); }
