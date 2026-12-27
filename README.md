@@ -7,8 +7,8 @@ Banto is a Claude Code plugin in which Claude acts as product manager: it splits
 The name is the Japanese *banto* (番頭), the head clerk who runs a shop, hands out the work, and asks the owner only about the decisions that matter.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-en-dark.png">
-  <img alt="The Banto dashboard with made-up data: a dependency graph of issues, the running agents, and recent activity" src="docs/images/dashboard-en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/dashboard-en-dark.png">
+  <img alt="The Banto dashboard with made-up data: a dependency graph of issues, the running agents, and recent activity" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/dashboard-en-light.png">
 </picture>
 
 ## What you can see
@@ -17,12 +17,12 @@ Click an issue in the graph and its details open beside it: how many acceptance 
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/issue-card-en-dark.png">
-  <img width="440" alt="The dependency graph with issue 5 selected" src="docs/images/issue-card-en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-card-en-dark.png">
+  <img width="440" alt="The dependency graph with issue 5 selected" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-card-en-light.png">
 </picture>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/issue-detail-en-dark.png">
-  <img width="312" alt="Details of issue 5: 4 of 5 criteria, 33 minutes, an estimated $1.15, the working agent, CI, and the criteria" src="docs/images/issue-detail-en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-detail-en-dark.png">
+  <img width="312" alt="Details of issue 5: 4 of 5 criteria, 33 minutes, an estimated $1.15, the working agent, CI, and the criteria" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-detail-en-light.png">
 </picture>
 </p>
 
@@ -30,8 +30,8 @@ Further down are the agents' steps, newest first, each with the time it finished
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/issue-history-en-dark.png">
-  <img width="312" alt="Issue 5's history with finishing times: tests passing, the pull request, and waiting for CI, still running" src="docs/images/issue-history-en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-history-en-dark.png">
+  <img width="312" alt="Issue 5's history with finishing times: tests passing, the pull request, and waiting for CI, still running" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/issue-history-en-light.png">
 </picture>
 </p>
 
@@ -39,8 +39,8 @@ The right column shows the estimated cost and time so far: of the agents, of the
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cost-en-dark.png">
-  <img width="312" alt="Estimated cost and time of the agents and of the PM, and their total cost" src="docs/images/cost-en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/cost-en-dark.png">
+  <img width="312" alt="Estimated cost and time of the agents and of the PM, and their total cost" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/cost-en-light.png">
 </picture>
 </p>
 
@@ -52,8 +52,8 @@ Below are the numbers: issues done, pull requests merged, cost, tokens and time,
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/summary-en-dark.png">
-  <img width="440" alt="The summary with made-up data: what got done, was decided and is left, the issues finished since, totals, cost by kind of token, done issues and cost by day, and the most expensive issues" src="docs/images/summary-en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/summary-en-dark.png">
+  <img width="440" alt="The summary with made-up data: what got done, was decided and is left, the issues finished since, totals, cost by kind of token, done issues and cost by day, and the most expensive issues" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/summary-en-light.png">
 </picture>
 </p>
 
@@ -130,8 +130,8 @@ These are instructions to a model, not a technical barrier. What Claude can actu
 Press **Settings** on the dashboard to choose what Banto does, for all repositories or only for the one on screen. The first time, Claude gives you a link that opens this screen. The starting values are fine as they are, and Claude does not wait for you to choose. You can also just tell Claude, for example "turn off worktrees for this repository".
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-en-dark.png">
-  <img width="440" alt="The settings screen: a switch for each setting with a short description; one waits for the user's agreement; below them, the user's own rules" src="docs/images/settings-en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/settings-en-dark.png">
+  <img width="440" alt="The settings screen: a switch for each setting with a short description; one waits for the user's agreement; below them, the user's own rules" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/settings-en-light.png">
 </picture>
 
 | Setting | Name for `settings.mjs` | Starts as | A change takes effect |
@@ -198,8 +198,8 @@ For what the settings do not cover, such as what to ask first or what a pull req
 When Claude needs a decision, it asks in a comment on the issue, with numbered choices and its recommendation. Answer with a new comment, even just `1`. Claude replies with what it understood, what it decided and what it does next, then carries on. You can also comment without being asked, on any open issue or pull request; comments from before Banto first wrote in the repository are left alone. The dashboard sums up each exchange under "Decisions" and on each issue: the question, your answer and the decision in a line each, with a link to read it all on GitHub.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/decisions-en-dark.png">
-  <img width="312" alt="Decisions: an answer being checked, a question waiting for an answer, and a decided one, each in a few lines" src="docs/images/decisions-en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/decisions-en-dark.png">
+  <img width="312" alt="Decisions: an answer being checked, a question waiting for an answer, and a decided one, each in a few lines" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/decisions-en-light.png">
 </picture>
 
 ### Answer from the dashboard
@@ -207,8 +207,8 @@ When Claude needs a decision, it asks in a comment on the issue, with numbered c
 Under "Needs you", a question comes with its background, what each choice leads to, the recommended one with its reason, and when an answer is needed. An issue with no question lists what is left for you to do, and Claude's decision stays there for a day. Press a choice to put it in the box, add a word if you like, and press **Send comment**. A question without numbered choices has the box only, and the details of any open issue let you send a word without being asked. The dashboard posts it with `gh`, as your own comment on the issue (or on the pull request where the question was asked), and Claude receives it like one written on GitHub.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-en-dark.png">
-  <img width="312" alt="Needs you: a question with its background, two choices and what each leads to, the recommendation and when it is needed, the chosen one in the box, where it will be posted and under which name, and the button to send it" src="docs/images/answer-en-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/answer-en-dark.png">
+  <img width="312" alt="Needs you: a question with its background, two choices and what each leads to, the recommendation and when it is needed, the chosen one in the box, where it will be posted and under which name, and the button to send it" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/answer-en-light.png">
 </picture>
 
 - **This comment is the only thing the dashboard writes to GitHub**, and only when you press the button. It cannot edit issues, merge or add labels, and Banto never reads your token.
@@ -261,7 +261,7 @@ By default they hold numbers and the shape of the graph only: no names, titles o
 
 An example with every choice turned on:
 
-![A shared picture: 3 of 11 issues done, agents working, time spent, estimated cost and two issue titles](docs/images/share-picture-en.png)
+![A shared picture: 3 of 11 issues done, agents working, time spent, estimated cost and two issue titles](https://raw.githubusercontent.com/fla9ua/banto/readme-images/share-picture-en.png)
 
 If Banto helps you, a star on GitHub or a shared progress picture helps other people find it.
 

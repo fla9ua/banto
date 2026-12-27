@@ -1,6 +1,7 @@
 // Retakes the README pictures from made-up data. Nothing here is a dependency of Banto:
 // run it from any folder where @playwright/test and its Chromium are installed.
 //   cd <that folder> && node <this repository>/docs/screenshots.mjs [--port 4790]
+// They go to docs/images, which is not committed. CONTRIBUTING.md says how to publish them.
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -14,6 +15,7 @@ import { listen } from '../skills/banto/dashboard/server.mjs';
 const { chromium } = createRequire(join(process.cwd(), 'package.json'))('@playwright/test');
 const port = Number(process.argv[process.argv.indexOf('--port') + 1]) || 4790;
 const out = fileURLToPath(new URL('./images/', import.meta.url));
+await mkdir(out, { recursive: true });
 const now = Date.now();
 const iso = (min) => new Date(now - min * 60_000).toISOString();
 const link = (n) => `https://github.com/example/recipes/issues/${n}`;
