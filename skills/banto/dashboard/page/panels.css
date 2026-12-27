@@ -122,7 +122,10 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
 .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: start; padding: 8px 0; }
 .setting + .setting { border-top: 1px solid var(--line); }
 #settings .setting p { margin: 2px 0 0; }
-.setting select { min-height: 30px; }
+.setting select, .setting input { min-height: 30px; }
+.setting .number { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; }
+.setting .field { display: inline-flex; align-items: center; gap: 4px; }
+.setting input { width: 6em; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--edge); border-radius: 6px; padding: 2px 6px; }
 /* Stays in sight while the list scrolls on a small screen. */
 #settings #settingsStatus:not(:empty) { position: sticky; bottom: -14px; padding: 8px 0; background: var(--surface); border-top: 1px solid var(--line); }
 /* The knob's place and the word say it, not the color alone. */
@@ -131,7 +134,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
 .switch[aria-checked="true"]::after { border-color: var(--working); background: radial-gradient(circle at 26px 50%, var(--surface) 7px, transparent 7.5px) var(--working); }
 .switch:disabled { cursor: default; color: var(--muted); }
 .switch:disabled::after { opacity: .55; }
-.setting select:disabled { color: var(--muted); border-color: var(--line); }
+.setting select:disabled, .setting input:disabled { color: var(--muted); border-color: var(--line); }
 .setting .waiting { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 6px; padding: 6px 10px; background: var(--sunken); border-left: 3px solid var(--owner); }
 #settings .waiting p { flex: 1 1 220px; min-width: 0; margin: 0; }
 .setting .waiting .icon { margin-right: 6px; vertical-align: text-bottom; }
@@ -160,7 +163,7 @@ fieldset > div { gap: 4px 18px; margin-top: 4px; }
   /* The name and the switch share a line, and the description gets the whole width. */
   .setting > div:first-child { display: contents; }
   .setting > div:first-child > div { grid-column: 1 / -1; }
-  .setting > .switch, .setting > select { grid-area: 1 / 2; }
+  .setting > .switch, .setting > select, .setting > .number { grid-area: 1 / 2; }
   .setting select { justify-self: start; }
   body { display: block; height: auto; }
   header { padding: 10px 14px; gap: 8px; }
