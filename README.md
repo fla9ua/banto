@@ -9,6 +9,12 @@
 
 English | <a href="README.ja.md">日本語</a>
 
+Ask, and Claude splits the work into issues, builds them in parallel, reviews and merges.
+
+<a href="https://github.com/fla9ua/banto/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/fla9ua/banto/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/fla9ua/banto/releases"><img alt="Latest version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffla9ua%2Fbanto%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&prefix=v&label=release&color=00265a"></a> <a href="#requirements"><img alt="Node.js 22.18+ | 24.2+" src="https://img.shields.io/badge/node-22.18%2B%20%7C%2024.2%2B-00265a"></a> <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-00265a"></a>
+
+<a href="#requirements">Requirements</a> · <a href="#install">Install</a> · <a href="#use">Use</a> · <a href="#settings">Settings</a> · <a href="#what-it-reads-and-sends">What it reads and sends</a> · <a href="#troubleshooting">Troubleshooting</a>
+
 </div>
 
 Banto is a Claude Code plugin in which Claude acts as product manager: it splits your request into GitHub Issues, has subagents work through them in dependency order, reviews their pull requests and merges them. A dashboard on your own computer shows what is running, what is waiting and what needs you. It is made to carry on **without routine check-ins**, so read [what Claude does without asking](#what-claude-does-without-asking) before you use it.
@@ -19,6 +25,27 @@ The name is the Japanese *banto* (番頭), the head clerk who runs a shop, hands
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/dashboard-en-dark.png">
   <img alt="The Banto dashboard with made-up data: a dependency graph of issues, the running agents, and recent activity" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/dashboard-en-light.png">
 </picture>
+
+## Quick start
+
+In a terminal, with [what it needs](#requirements) in place:
+
+```sh
+claude plugin marketplace add fla9ua/banto
+claude plugin install banto@banto
+```
+
+Then start Claude Code in your project and ask:
+
+```
+/banto:banto Let people tag recipes and filter the list by tag.
+```
+
+```mermaid
+flowchart LR
+  A["Your request"] --> B["Issues and their order"] --> C["Subagents build in parallel"] --> D["Claude reviews"] --> E["Merge"]
+  D -. "Send back" .-> C
+```
 
 ## What you can see
 
