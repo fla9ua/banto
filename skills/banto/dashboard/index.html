@@ -40,7 +40,23 @@
 <section id="next" aria-labelledby="nextTitle" aria-live="polite" hidden><h2 id="nextTitle" data-i18n="nextTitle"></h2><ul id="nextList"></ul></section>
 <main>
   <div id="graphPane" tabindex="0" role="region" data-i18n-label="graphPane">
-    <p id="empty" class="muted" data-i18n="loading"></p>
+    <div id="start" data-screen="loading">
+      <div role="status" aria-atomic="false">
+        <h2 id="startHead"><span id="startTitle" data-i18n="loadingTitle"></span></h2>
+        <p id="startText" class="muted" data-i18n="loadingWhat"></p>
+        <p id="startSlow" data-i18n="loadingSlow" hidden></p>
+      </div>
+      <div class="actions" id="startActions" hidden>
+        <button type="button" class="btn" id="startDone"></button>
+        <button type="button" class="btn" id="startSummary" aria-haspopup="dialog"></button>
+      </div>
+      <div id="startAsk" hidden>
+        <p id="startHint"></p>
+        <ul id="examples"></ul>
+        <p id="copyStatus" class="note muted" role="status"></p>
+      </div>
+    </div>
+    <p id="empty" class="muted" data-i18n="noData" hidden></p>
     <div id="graphBar">
       <button type="button" class="btn" id="toggleDone" aria-expanded="false" hidden></button>
       <p id="more" data-i18n="more" hidden></p>
@@ -64,12 +80,12 @@
   </div>
   <aside data-i18n-label="activity">
     <div id="now">
-      <section id="ownerBox"><h2 data-i18n="ownerTitle"></h2><ul id="owner" class="rows"></ul><p class="muted note" id="noOwner" data-i18n="noOwner"></p></section>
-      <section><h2 data-i18n="agentsTitle"></h2><ul id="agents"></ul><p class="note s-owner" id="records" hidden></p><p class="muted" id="noAgents" data-i18n="noAgents"></p><div id="pmContext" hidden></div></section>
+      <section id="ownerBox"><h2 data-i18n="ownerTitle"></h2><ul id="owner" class="rows"></ul><p class="muted note" id="noOwner" data-i18n="ownerReading"></p></section>
+      <section><h2 data-i18n="agentsTitle"></h2><ul id="agents"></ul><p class="note s-owner" id="records" hidden></p><p class="muted" id="noAgents" data-i18n="reading"></p><div id="pmContext" hidden></div></section>
     </div>
     <section id="decisionsBox" hidden><h2 data-i18n="decisionsTitle"></h2><ul id="decisions" class="records"></ul><details id="decisionsMore" hidden><summary></summary><ul id="decisionsRest" class="records"></ul></details></section>
-    <section><h2 data-i18n="recent"></h2><ul id="activity" class="rows"></ul><details id="activityMore" hidden><summary></summary><ul id="activityRest" class="rows"></ul></details><p class="muted" id="noActivity" data-i18n="noActivity"></p></section>
-    <section><h2 data-i18n="totalsTitle"></h2><p class="note s-owner" id="saveFailed" hidden></p><div id="totals"></div></section>
+    <section><h2 data-i18n="recent"></h2><ul id="activity" class="rows"></ul><details id="activityMore" hidden><summary></summary><ul id="activityRest" class="rows"></ul></details><p class="muted" id="noActivity" data-i18n="reading"></p></section>
+    <section><h2 data-i18n="totalsTitle"></h2><p class="note s-owner" id="saveFailed" hidden></p><div id="totals"><p class="muted" data-i18n="reading"></p></div></section>
   </aside>
   <div id="detail" role="dialog" data-i18n-label="detail" hidden>
     <div class="head"><span id="detailStatus"></span><span class="head-actions"><a id="detailLink" class="btn" target="_blank" rel="noopener noreferrer"></a><button id="close" class="btn" type="button"><span data-i18n="close"></span></button></span></div>

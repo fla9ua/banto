@@ -1,5 +1,6 @@
 // Drawing the whole screen, and startup.
 import { $, el, external, STATUSES, keyed, statusMark, flash, icon, mark, REPO } from './base.js';
+import { renderCenter, setUpCenter } from './center.js';
 import { renderDetail, markSelection, closeDetail } from './detail.js';
 import { shortTime, stamp, fullTime, timeText } from './format.js';
 import { showDone, renderGraph, setUpView, toggleDone } from './graph.js';
@@ -57,11 +58,14 @@ export function render() {
   } else $('roadmap').textContent = '';
   const { done, total } = state.progress;
   const percent = total ? Math.round((done / total) * 100) : 0;
-  $('progressText').textContent = t.progressText(done, total, percent);
-  $('fill').style.width = `${percent}%`;
-  $('track').setAttribute('aria-valuemax', total);
-  $('track').setAttribute('aria-valuenow', done);
-  document.title = pageTitle();
+  // Before GitHub has been read, 0 / 0 would say that there is nothing.
+  if (state.loaded) {
+    $('progressText').textContent = t.progressText(done, total, percent);
+    $('fill').style.width = `${percent}%`;
+    $('track').setAttribute('aria-valuemax', total);
+    $('track').setAttribute('aria-valuenow', done);
+  }
+  document.title = state.loaded ? pageTitle() : `${state.repo} - ${PRODUCT}`;
   renderRepos();
 
   const counts = STATUSES.filter((s) => s !== 'dropped' && s !== 'done')
@@ -77,8 +81,7 @@ export function render() {
 
   const issues = state.issues.filter((i) => i.status !== 'dropped');
   const plan = layout(issues, showDone);
-  $('empty').hidden = issues.length > 0;
-  $('empty').textContent = state.loaded ? t.noIssues : state.githubError ? t.noData : t.loading;
+  renderCenter(state);
   renderGraph(plan);
   renderLists(plan, issues);
   renderSide();
@@ -148,6 +151,7 @@ setUpSharing();
 setUpSummary();
 setUpView();
 setUpSettings();
+setUpCenter();
 $('toggleDone').addEventListener('click', () => toggleDone(false));
 $('notify').addEventListener('click', switchNotify);
 $('repoSelect').addEventListener('change', (e) => { location.search = `?repo=${Number(e.target.value)}`; });
