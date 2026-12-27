@@ -194,18 +194,21 @@ export function createCollector({ repo, run = exec, projectsDir = projectsDirOf(
 
   // An agent's history: times and tool call descriptions only. A step without a result is running
   // while its agent is; otherwise only its start is known.
-  function history(n) {
+  function history(n, kind) {
     const all = local.agents.filter((a) => a.issue === n)
       .flatMap((a) => {
         const running = !a.ended && !a.limit && Date.now() - a.lastAt < quietAfter(a);
-        return (a.history ?? []).map(({ at, end, text, kind }) => ({
-          at, ...(end !== undefined ? { end } : running && { running }), text, kind, model: a.model,
+        return (a.history ?? []).map(({ at, end, text, kind, failed }) => ({
+          at, ...(end !== undefined ? { end } : running && { running }), text, kind, ...(failed && { failed }), model: a.model,
         }));
       })
       // Running steps first, then newest first by when they finished.
       .sort((a, b) => !!b.running - !!a.running || (b.end ?? b.at) - (a.end ?? a.at));
+    // MCP calls can be asked for alone: the latest entries of all kinds may hold few of them.
+    const mcp = all.filter((e) => e.kind === 'mcp');
+    const list = kind === 'mcp' ? mcp : all;
     // saved: some of this issue's agents are known only by their numbers.
-    return { total: all.length, entries: all.slice(0, HISTORY_SHOWN), saved: local.agents.some((a) => a.issue === n && a.saved) };
+    return { total: list.length, mcp: mcp.length, entries: list.slice(0, HISTORY_SHOWN), saved: local.agents.some((a) => a.issue === n && a.saved) };
   }
 
   // GitHub is asked only when the summary is opened, and what it said is used again for a while.

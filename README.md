@@ -26,7 +26,7 @@ Click an issue in the graph and its details open beside it: how many acceptance 
 </picture>
 </p>
 
-Further down are the agents' steps, newest first, each with the time it finished (or that it is still running), marked as reading, editing, running a command or searching, and the issues that wait on this one.
+Further down are the agents' steps, newest first, each with the time it finished (or that it is still running), marked as reading, editing, running a command or searching, or as an MCP call (which you can show on its own), and the issues that wait on this one.
 
 <p>
 <picture>

@@ -210,7 +210,7 @@ export function createDashboard({ repo, repos = [repo], ids = repos, version = '
       const result = await sendAnswer(body, target);
       return result.error ? json(STATUS[result.error] ?? 502, { error: result.error }) : json(200, result);
     }
-    if (path === '/history') return reply(200, 'application/json', JSON.stringify(target.collector.history(Number(params.get('n')))));
+    if (path === '/history') return reply(200, 'application/json', JSON.stringify(target.collector.history(Number(params.get('n')), params.get('kind'))));
 
     if (path === '/totals') return reply(200, 'application/json', JSON.stringify(await target.collector.totals(params.get('tz'))));
 
