@@ -4,6 +4,8 @@ What changes for people who use Banto. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+## 0.0.4 - 2026-12-27
+
 - An issue's history shows MCP calls as `server: tool` with their own icon, says which ones failed, and can be narrowed to MCP calls only.
 
 ## 0.0.3 - 2026-12-27
