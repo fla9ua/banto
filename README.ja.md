@@ -9,6 +9,12 @@
 
 <a href="README.md">English</a> | 日本語
 
+頼めば、ClaudeがIssueに分け、並列で実装し、レビューしてマージまで進めます。
+
+<a href="https://github.com/fla9ua/banto/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/fla9ua/banto/actions/workflows/ci.yml/badge.svg?branch=main"></a> <a href="https://github.com/fla9ua/banto/releases"><img alt="最新の版" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffla9ua%2Fbanto%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&prefix=v&label=release&color=00265a"></a> <a href="#必要なもの"><img alt="Node.js 22.18+ | 24.2+" src="https://img.shields.io/badge/node-22.18%2B%20%7C%2024.2%2B-00265a"></a> <a href="LICENSE"><img alt="ライセンス: MIT" src="https://img.shields.io/badge/license-MIT-00265a"></a>
+
+<a href="#必要なもの">必要なもの</a> · <a href="#入れ方">入れ方</a> · <a href="#使い方">使い方</a> · <a href="#設定">設定</a> · <a href="#読むものと送るもの">読むものと送るもの</a> · <a href="#困ったとき">困ったとき</a>
+
 </div>
 
 Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用のプラグインです。頼んだ内容をGitHub Issueに分け、依存の順にサブエージェントに進めさせ、Pull Requestをレビューしてマージします。手元で動くダッシュボードに、動いている作業、待っている作業、あなたの判断が要るものが出ます。**途中の確認をとらずに進める**作りなので、使う前に[Claudeが確認せずに行うこと](#claudeが確認せずに行うこと)を読んでください。
@@ -19,6 +25,27 @@ Bantoは、Claudeがプロダクトマネージャー役になるClaude Code用�
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/fla9ua/banto/readme-images/dashboard-ja-dark.png">
   <img alt="作りもののデータを表示したBantoのダッシュボード。Issueの依存グラフ、動いている担当、最近の動きが並ぶ" src="https://raw.githubusercontent.com/fla9ua/banto/readme-images/dashboard-ja-light.png">
 </picture>
+
+## すぐに試す
+
+[必要なもの](#必要なもの)がそろっていれば、ターミナルで次を実行します。
+
+```sh
+claude plugin marketplace add fla9ua/banto
+claude plugin install banto@banto
+```
+
+そのあと、プロジェクトでClaude Codeを起動して頼みます。
+
+```
+/banto:banto レシピにタグを付けて、一覧をタグで絞り込めるようにして。
+```
+
+```mermaid
+flowchart LR
+  A["依頼"] --> B["Issueと順番を決める"] --> C["サブエージェントが並列で実装"] --> D["Claudeがレビュー"] --> E["マージ"]
+  D -. "直す" .-> C
+```
 
 ## 画面で分かること
 
