@@ -1,5 +1,6 @@
 // Drawing the whole screen, and startup.
 import { $, el, external, STATUSES, keyed, statusMark, flash, icon, mark, REPO } from './base.js';
+import { CATCH_UP_MS, createCatchUp } from './catchup.js';
 import { renderDetail, markSelection, closeDetail } from './detail.js';
 import { shortTime, stamp, fullTime, timeText } from './format.js';
 import { showDone, renderGraph, setUpView, toggleDone } from './graph.js';
@@ -172,14 +173,16 @@ events.addEventListener('open', () => {
   checkKey();
 });
 events.addEventListener('error', () => connection('offline', t.offline));
-events.addEventListener('state', (e) => {
-  state = JSON.parse(e.data);
+const { show, check } = createCatchUp(`/state?repo=${REPO}`, (next) => {
+  state = next;
   githubAt = state.githubAt;
   render();
   notifyNew();
   showChecked();
   followSettings();
 });
+events.addEventListener('state', (e) => show(e.data));
+setInterval(check, CATCH_UP_MS);
 events.addEventListener('tick', (e) => {
   githubAt = JSON.parse(e.data).githubAt;
   showChecked();

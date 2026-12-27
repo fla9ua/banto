@@ -5,6 +5,7 @@ What changes for people who use Banto. Versions follow [Semantic Versioning](htt
 ## Unreleased
 
 - A new logo: the plugin icon, the README and the dashboard's browser tab.
+- The dashboard no longer stays on "Loading from GitHub" or another old screen after loading has finished: it catches up by itself within about 15 seconds.
 
 ## 0.0.4 - 2026-12-27
 
