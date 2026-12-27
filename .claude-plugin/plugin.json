@@ -1,6 +1,6 @@
 {
   "name": "banto",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "Claude acts as product manager: it runs development from a GitHub Issue dependency graph with parallel subagents, and shows progress on a local dashboard.",
   "author": { "name": "fla9ua" },
   "repository": "https://github.com/fla9ua/banto",

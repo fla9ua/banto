@@ -4,6 +4,8 @@ What changes for people who use Banto. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+## 0.0.2 - 2026-12-27
+
 - More space between the two rows of buttons at the top right of the dashboard.
 - Installing Banto no longer copies the README's pictures (about 6 MB) to your computer.
 
