@@ -4,6 +4,11 @@ What changes for people who use Banto. Versions follow [Semantic Versioning](htt
 
 ## Unreleased
 
+## 0.0.3 - 2026-12-27
+
+- [PRIVACY.md](PRIVACY.md) says in one place what Banto reads, saves and sends.
+- More examples of what to ask for in the README.
+
 ## 0.0.2 - 2026-12-27
 
 - More space between the two rows of buttons at the top right of the dashboard.
