@@ -106,7 +106,7 @@ export const enDialogs = {
       lowered: (most, name, state) => `At most ${most} here while “${name}” is ${state}.`,
       unit: '',
       own: 'Its own number',
-      many: 'Above 4, usage limits come sooner, your computer works harder and changes conflict more often.',
+      many: 'Above 4, changes also conflict with each other more often.',
       when: { now: 'It is in effect now.', issue: 'It takes effect from the next issue.', merge: 'It takes effect at the next push or merge.' },
       waiting: 'Waiting to be turned off. Claude will ask you once in the Claude Code session; until then it stays on.',
       keep: 'Keep it on',

@@ -187,7 +187,7 @@ function settingRow(item, scope, writable) {
     fixed ? t.setup.launch(t.setup.value(now)) : now !== (value ?? item.all.value) ? t.setup.differs(t.setup.value(now)) : null,
     item.idle ? t.setup.idle(other(item.needs).words[LANG].name) : null,
     by ? t.setup.lowered(t.setup.value(item.atOnce.value), by.words[LANG].name, t.setup.value(by.effective.value)) : null,
-    number && (value ?? item.all.value) > 4 ? t.setup.many : null,
+    number && !by && (value ?? item.all.value) > 4 ? t.setup.many : null,
   ].filter(Boolean);
   const text = el('div', '', el('p', 'muted', about), ...notes.map((line) => el('p', 'note s-owner', line)));
   text.id = `${id}-about`;

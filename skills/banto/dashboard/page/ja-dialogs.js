@@ -105,7 +105,7 @@ export const jaDialogs = {
       lowered: (most, name, state) => `「${name}」が${state}の間は、${most}までです。`,
       unit: '人',
       own: '人数を指定する',
-      many: '4人を超えると、利用上限に早く達しやすくなり、コンピュータの負荷と、変更どうしの競合も増えます。',
+      many: '4人を超えると、変更どうしの競合も増えやすくなります。',
       when: { now: 'すぐに反映されます。', issue: '次のIssueから反映されます。', merge: '次のpushまたはマージから反映されます。' },
       waiting: 'オフにするには確認が必要です。Claude Codeの画面でClaudeの確認に答えるまで、オンのままです。',
       keep: 'オンのままにする',
