@@ -109,6 +109,8 @@ claude plugin marketplace add fla9ua/banto
 claude plugin install banto@banto
 ```
 
+This makes Banto available in all your projects. To use it in one project only, run both commands there with `--scope local` (only you) or `--scope project` (everyone who works in the repository, once you commit `.claude/settings.json`).
+
 Or from a local clone:
 
 ```sh

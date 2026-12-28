@@ -109,6 +109,8 @@ claude plugin marketplace add fla9ua/banto
 claude plugin install banto@banto
 ```
 
+自分の全プロジェクトで使えるようになります。1つのプロジェクトだけで使うには、その中で、両方のコマンドに `--scope local`(自分だけ)か `--scope project`(`.claude/settings.json` をコミットすると、そのリポジトリで作業する全員)を付けます。
+
 手元にクローンして入れる場合:
 
 ```sh
